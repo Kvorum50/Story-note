@@ -1,0 +1,178 @@
+import 'package:flutter/material.dart';
+
+import '../models/models.dart';
+import '../state/settings.dart';
+import '../theme.dart';
+import '../utils/text.dart';
+
+class NoteTile extends StatelessWidget {
+  const NoteTile({
+    super.key,
+    required this.note,
+    required this.onTap,
+    this.onLongPress,
+  });
+
+  final Note note;
+  final VoidCallback onTap;
+  final VoidCallback? onLongPress;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final small = TextStyle(fontSize: 12, color: cs.onSurfaceVariant);
+    final firstTag = note.tags.isEmpty ? null : note.tags.first;
+    final tc = firstTag == null ? cs.primary : tagColor(firstTag);
+    final title = Text(
+      note.title,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: writing(19, weight: FontWeight.w700),
+    );
+    final preview = (note.preview.isEmpty || settings.previewLines == 0)
+        ? const SizedBox.shrink()
+        : Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              note.preview,
+              maxLines: settings.previewLines,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: cs.onSurfaceVariant, height: 1.4),
+            ),
+          );
+
+    final tags = note.tags.isEmpty
+        ? const SizedBox.shrink()
+        : Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            children: [
+              for (final t in note.tags.take(3))
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: tagColor(t).withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(settings.radius),
+                  ),
+                  child: Text(
+                    t,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: tagColor(t),
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+            ],
+          );
+
+    final footer = Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Row(
+        children: [
+          Flexible(child: tags),
+          const SizedBox(width: 10),
+          if (note.pinned) Icon(Icons.push_pin, size: 14, color: cs.outline),
+          if (note.favorite) Icon(Icons.star, size: 14, color: cs.outline),
+          if (settings.cards) ...[
+            const Spacer(),
+            Text(fmtDate(note.createdAt), style: small),
+          ],
+        ],
+      ),
+    );
+
+    if (settings.cards) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Material(
+          color: cs.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(settings.radius),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            onLongPress: onLongPress,
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Container(width: 5, color: tc),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [title, preview, footer],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Material(
+      color: Theme.of(context).scaffoldBackgroundColor,
+      child: InkWell(
+        onTap: onTap,
+        onLongPress: onLongPress,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 18),
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: cs.outlineVariant)),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: 58,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${note.createdAt.day}',
+                      style: writing(
+                        30,
+                        weight: FontWeight.w600,
+                        height: 1.1,
+                      ).copyWith(color: tc),
+                    ),
+                    Text(monthShort(note.createdAt.month), style: small),
+                    Text('${note.createdAt.year}', style: small),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [title, preview, footer],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+String monthShort(int month) => const [
+      'янв',
+      'фев',
+      'мар',
+      'апр',
+      'мая',
+      'июн',
+      'июл',
+      'авг',
+      'сен',
+      'окт',
+      'ноя',
+      'дек',
+    ][month - 1];

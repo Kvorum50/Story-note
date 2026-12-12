@@ -1,0 +1,25 @@
+include: package:flutter_lints/flutter.yaml
+
+linter:
+  rules:
+    prefer_single_quotes: true
+    unawaited_futures: false
+    # Style-only hints: keep the ruleset focused on real errors and bugs.
+    # `flutter analyze` treats info issues as fatal by default.
+    prefer_const_constructors: false
+    prefer_const_constructors_in_immutables: false
+    prefer_const_declarations: false
+    prefer_const_literals_to_create_immutables: false
+    sort_child_properties_last: false
+    avoid_print: false
+    # Empty catch blocks are intentional where a failed settings/DB read
+    # must not crash the app (migration, optional fields).
+    empty_catches: false
+
+analyzer:
+  exclude:
+    - main_apk.dart
+    - build/**
+    - android/**
+  errors:
+    invalid_annotation_target: ignore

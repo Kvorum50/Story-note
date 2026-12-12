@@ -1,0 +1,79 @@
+name: StoryNotes CI
+
+on:
+  push:
+    branches: [main, master]
+    tags: ['v*']
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: Анализ и тесты
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Зависимости
+        run: flutter pub get
+
+      - name: SQLite для тестов
+        # Тесты работают с настоящей SQLite через sqflite_common_ffi.
+        run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev
+
+      - name: Анализ
+        # Информационные подсказки (в т.ч. будущие deprecation-предупреждения
+        # новых версий Flutter) не должны ломать сборку: ошибки и warnings
+        # по-прежнему фатальны.
+        run: flutter analyze --no-fatal-infos
+
+      - name: Тесты
+        run: flutter test --reporter expanded
+
+  android:
+    name: Сборка APK
+    needs: test
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Сгенерировать Android-хост, если его нет
+        run: |
+          if [ ! -d android ]; then
+            flutter create --platforms=android --project-name story_notes --org com.storynotes /tmp/storynotes_host
+            cp -r /tmp/storynotes_host/android ./android
+          fi
+          flutter pub get
+
+      - name: Разрешение INTERNET
+        run: |
+          manifest=android/app/src/main/AndroidManifest.xml
+          if ! grep -q 'android.permission.INTERNET' "$manifest"; then
+            sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET" />\n    <application#' "$manifest"
+          fi
+
+      - name: Собрать release APK
+        run: flutter build apk --release
+
+      - name: Загрузить APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: storynotes-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
