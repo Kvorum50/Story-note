@@ -1,8 +1,14 @@
 # StoryNotes 2.0
 
+[![CI](https://github.com/Kvorum50/Story-note/actions/workflows/build.yml/badge.svg)](https://github.com/Kvorum50/Story-note/actions/workflows/build.yml)
+[![Последний релиз](https://img.shields.io/github/v/release/Kvorum50/Story-note)](https://github.com/Kvorum50/Story-note/releases/latest)
+
 Заметки для писателей с ИИ-помощником. Flutter-приложение для Android: текст,
 произведения и главы, карточки персонажей и мест, хронология, статистика,
 история версий и помощник на базе вашего API-ключа.
+
+APK: [StoryNotes 2.0.1](https://github.com/Kvorum50/Story-note/releases/latest) —
+debug-подпись, для личной установки.
 
 Проект переписан из одного файла `main_apk.dart` в обычную структуру Flutter.
 Старый файл оставлен рядом как справка и исключён из анализа.
