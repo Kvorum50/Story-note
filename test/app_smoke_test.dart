@@ -26,7 +26,11 @@ void main() {
     );
     await databaseFactory.deleteDatabase(path);
     SharedPreferences.setMockInitialValues(<String, Object>{
-      'settings': jsonEncode(<String, Object>{'mode': 1, 'font': 'serif'}),
+      'settings': jsonEncode(<String, Object>{
+        'mode': 1,
+        'font': 'serif',
+        'autoBackup': false,
+      }),
       'db_ready': true,
     });
     await settings.load();
@@ -46,7 +50,7 @@ void main() {
   });
 
   testWidgets('главный экран показывает заметку', (tester) async {
-    await tester.pumpWidget(const StoryNotesApp());
+    await tester.pumpWidget(const StoryNotesApp(splash: false));
     await tester.pump(const Duration(milliseconds: 300));
 
     expect(find.text('Заметки'), findsWidgets);
@@ -64,12 +68,13 @@ void main() {
         'remind': true,
         'remindHour': 0,
         'remindMinute': 0,
+        'autoBackup': false,
       }),
       'db_ready': true,
     });
     await settings.load();
 
-    await tester.pumpWidget(const StoryNotesApp());
+    await tester.pumpWidget(const StoryNotesApp(splash: false));
     await tester.pump(const Duration(milliseconds: 400));
 
     expect(find.textContaining('Цель на сегодня'), findsOneWidget);
@@ -78,7 +83,7 @@ void main() {
   });
 
   testWidgets('заметка открывается в редакторе', (tester) async {
-    await tester.pumpWidget(const StoryNotesApp());
+    await tester.pumpWidget(const StoryNotesApp(splash: false));
     await tester.pump(const Duration(milliseconds: 300));
 
     await tester.tap(find.text('Тестовая глава').first);
@@ -87,6 +92,18 @@ void main() {
 
     expect(find.byType(EditorScreen), findsOneWidget);
     expect(find.byType(TextField), findsWidgets);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('долгое нажатие включает режим выбора', (tester) async {
+    await tester.pumpWidget(const StoryNotesApp(splash: false));
+    await tester.pump(const Duration(milliseconds: 300));
+
+    await tester.longPress(find.text('Тестовая глава').first);
+    await tester.pump();
+
+    expect(find.text('Выбрано: 1'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
   });

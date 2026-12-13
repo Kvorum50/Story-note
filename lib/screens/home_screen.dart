@@ -7,7 +7,9 @@ import '../models/models.dart';
 import '../state/settings.dart';
 import '../state/store.dart';
 import '../theme.dart';
+import '../utils/backup.dart';
 import '../utils/export.dart';
+import '../utils/nav.dart';
 import '../utils/text.dart';
 import '../widgets/assistant.dart';
 import '../widgets/note_tile.dart';
@@ -44,11 +46,30 @@ class _HomeScreenState extends State<HomeScreen> {
   DateTime? from;
   DateTime? to;
   Entity? entityFilter;
+  final Set<String> selected = {};
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeRemind());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _maybeRemind();
+      _maybeAutoBackup();
+    });
+  }
+
+  /// Раз в день тихо сохраняет JSON-копию библиотеки.
+  Future<void> _maybeAutoBackup() async {
+    if (!settings.autoBackup || !store.loaded) return;
+    final pr = await SharedPreferences.getInstance();
+    final day = todayKey();
+    if (pr.getString('backup_day') == day) return;
+    try {
+      final data = await store.buildExport();
+      await writeBackup(data);
+      await pr.setString('backup_day', day);
+    } catch (_) {
+      // Копия не должна мешать работе приложения.
+    }
   }
 
   /// Мягкое напоминание о дневной цели: один баннер в день, после
@@ -92,10 +113,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> open(Note n) async {
-    await Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => EditorScreen(note: n)),
-    );
+    await Navigator.push(context, noteRoute(EditorScreen(note: n)));
     await store.flushNow();
     if (n.text.trim().isEmpty && n.deletedAt == null) {
       await store.deleteNoteForever(n);
@@ -317,6 +335,135 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  List<Note> get _selectedNotes =>
+      store.active.where((n) => selected.contains(n.id)).toList();
+
+  void _toggleSelect(Note n) {
+    setState(() {
+      if (!selected.remove(n.id)) selected.add(n.id);
+    });
+  }
+
+  Future<void> _moveSelected() async {
+    final notes = _selectedNotes;
+    if (notes.isEmpty) return;
+    const none = '__none__';
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: Text('Перенести заметок: ${notes.length}'),
+        children: [
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(ctx, none),
+            child: const Text('Без произведения'),
+          ),
+          for (final p in store.projects)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, p.id),
+              child: Text(p.name),
+            ),
+        ],
+      ),
+    );
+    if (choice == null) return;
+    await store.moveNotesToProject(notes, choice == none ? null : choice);
+    if (!mounted) return;
+    setState(selected.clear);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Перенесено заметок: ${notes.length}')),
+    );
+  }
+
+  Future<void> _tagSelected() async {
+    final notes = _selectedNotes;
+    if (notes.isEmpty) return;
+    final ctl = TextEditingController();
+    final tag = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Тег для ${notes.length} заметок'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                controller: ctl,
+                autofocus: true,
+                decoration: const InputDecoration(labelText: 'Новый тег'),
+                onSubmitted: (v) => Navigator.pop(ctx, v),
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  for (final t in store.allTags)
+                    ActionChip(
+                      label: Text(t),
+                      onPressed: () => Navigator.pop(ctx, t),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, ctl.text),
+            child: const Text('Добавить'),
+          ),
+        ],
+      ),
+    );
+    ctl.dispose();
+    final clean = tag?.trim() ?? '';
+    if (clean.isEmpty) return;
+    await store.addTagsToNotes(notes, [clean]);
+    if (!mounted) return;
+    setState(selected.clear);
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text('Тег «$clean» добавлен')));
+  }
+
+  Future<void> _trashSelected() async {
+    final notes = _selectedNotes;
+    if (notes.isEmpty) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Убрать в корзину?'),
+        content: Text(
+          notes.length == 1
+              ? '«${notes.first.title}» можно будет восстановить 30 дней.'
+              : 'Заметок: ${notes.length}. Их можно будет восстановить 30 дней.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('В корзину'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await store.trashNotes(notes);
+    if (!mounted) return;
+    setState(selected.clear);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('В корзине: ${notes.length}')),
+    );
+  }
+
   List<Note> visible() {
     final q = query.trim().toLowerCase();
     final list = store.active.where((n) {
@@ -364,42 +511,100 @@ class _HomeScreenState extends State<HomeScreen> {
             listenable: Listenable.merge([store, settings]),
             builder: (context, _) {
               final shown = visible();
-              return ListView.builder(
-                padding: const EdgeInsets.fromLTRB(22, 16, 22, 110),
-                itemCount: shown.length + 1,
-                itemBuilder: (context, index) {
-                  if (index == 0) return _header(cs, shown.length);
-                  final n = shown[index - 1];
-                  return Dismissible(
-                    key: ValueKey(n.id),
-                    direction: DismissDirection.endToStart,
-                    background: Container(
-                      alignment: Alignment.centerRight,
-                      padding: const EdgeInsets.only(right: 20),
-                      color: cs.errorContainer,
-                      child: Icon(
-                        Icons.delete_outline,
-                        color: cs.onErrorContainer,
-                      ),
-                    ),
-                    onDismissed: (_) async {
-                      await store.trashNote(n);
-                      if (!context.mounted) return;
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: const Text('Заметка в корзине'),
-                          action: SnackBarAction(
-                            label: 'Вернуть',
-                            onPressed: () => store.restoreNote(n),
+              final selecting = selected.isNotEmpty;
+              return Column(
+                children: [
+                  if (selecting) _selectionBar(cs),
+                  Expanded(
+                    child: ListView.builder(
+                      padding: const EdgeInsets.fromLTRB(22, 16, 22, 110),
+                      itemCount: shown.length + 1,
+                      itemBuilder: (context, index) {
+                        if (index == 0) return _header(cs, shown.length);
+                        final n = shown[index - 1];
+                        return Dismissible(
+                          key: ValueKey(n.id),
+                          direction: selecting
+                              ? DismissDirection.none
+                              : DismissDirection.endToStart,
+                          background: Container(
+                            alignment: Alignment.centerRight,
+                            padding: const EdgeInsets.only(right: 20),
+                            color: cs.errorContainer,
+                            child: Icon(
+                              Icons.delete_outline,
+                              color: cs.onErrorContainer,
+                            ),
                           ),
-                        ),
-                      );
-                    },
-                    child: NoteTile(note: n, onTap: () => open(n)),
-                  );
-                },
+                          onDismissed: (_) async {
+                            selected.remove(n.id);
+                            await store.trashNote(n);
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: const Text('Заметка в корзине'),
+                                action: SnackBarAction(
+                                  label: 'Вернуть',
+                                  onPressed: () => store.restoreNote(n),
+                                ),
+                              ),
+                            );
+                          },
+                          child: NoteTile(
+                            note: n,
+                            selected:
+                                selecting ? selected.contains(n.id) : null,
+                            onTap: () => selecting ? _toggleSelect(n) : open(n),
+                            onLongPress: () => _toggleSelect(n),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
               );
             },
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _selectionBar(ColorScheme cs) {
+    return Material(
+      color: cs.surfaceContainerHigh,
+      child: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(6, 2, 6, 2),
+          child: Row(
+            children: [
+              IconButton(
+                tooltip: 'Отменить выбор',
+                onPressed: () => setState(selected.clear),
+                icon: const Icon(Icons.close),
+              ),
+              Text(
+                'Выбрано: ${selected.length}',
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+              const Spacer(),
+              IconButton(
+                tooltip: 'Перенести в произведение',
+                onPressed: _moveSelected,
+                icon: const Icon(Icons.library_books_outlined),
+              ),
+              IconButton(
+                tooltip: 'Добавить тег',
+                onPressed: _tagSelected,
+                icon: const Icon(Icons.sell_outlined),
+              ),
+              IconButton(
+                tooltip: 'В корзину',
+                onPressed: _trashSelected,
+                icon: const Icon(Icons.delete_outline),
+              ),
+            ],
           ),
         ),
       ),

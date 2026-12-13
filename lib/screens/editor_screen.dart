@@ -7,10 +7,12 @@ import '../state/settings.dart';
 import '../state/store.dart';
 import '../theme.dart';
 import '../utils/export.dart';
+import '../utils/markdown.dart';
 import '../utils/text.dart';
 import '../widgets/ai_edit_sheet.dart';
 import '../widgets/assistant.dart';
 import '../widgets/markdown_view.dart';
+import '../widgets/proofread_sheet.dart';
 import 'entity_edit.dart';
 import 'versions_screen.dart';
 
@@ -20,6 +22,9 @@ class StoryController extends TextEditingController {
 
   bool focusMode = false;
   bool highlightRepeats = true;
+
+  /// Прятать `#`, `**`, `~~` и другие служебные символы, оставляя эффект.
+  bool hideMarkers = true;
   Set<String> repeats = {};
   Set<String> parasites = {};
 
@@ -98,33 +103,128 @@ class StoryController extends TextEditingController {
       spans.add(TextSpan(text: piece, style: st));
     }
 
-    var i = 0;
-    for (final m in _structure.allMatches(text)) {
-      if (m.start > i) {
-        emitWord(text.substring(i, m.start), i, null);
+    if (!hideMarkers) {
+      var i = 0;
+      for (final m in _structure.allMatches(text)) {
+        if (m.start > i) {
+          emitWord(text.substring(i, m.start), i, null);
+        }
+        final s = m[0]!;
+        TextStyle? st;
+        if (s.startsWith('#')) {
+          st = TextStyle(
+            fontWeight: FontWeight.w800,
+            fontSize: (style?.fontSize ?? 17) * 1.2,
+          );
+        } else if (s.startsWith('>')) {
+          st = TextStyle(
+            fontStyle: FontStyle.italic,
+            color: cs.onSurfaceVariant,
+          );
+        } else if (s.startsWith('**')) {
+          st = const TextStyle(fontWeight: FontWeight.w800);
+        } else if (s.startsWith('~~')) {
+          st = const TextStyle(decoration: TextDecoration.lineThrough);
+        } else if (s.startsWith('*')) {
+          st = const TextStyle(fontStyle: FontStyle.italic);
+        } else {
+          st = TextStyle(color: cs.primary);
+        }
+        emitWord(s, m.start, st);
+        i = m.end;
       }
-      final s = m[0]!;
-      TextStyle? st;
-      if (s.startsWith('#')) {
-        st = TextStyle(
-          fontWeight: FontWeight.w800,
-          fontSize: (style?.fontSize ?? 17) * 1.2,
-        );
-      } else if (s.startsWith('>')) {
-        st = TextStyle(fontStyle: FontStyle.italic, color: cs.onSurfaceVariant);
-      } else if (s.startsWith('**')) {
-        st = const TextStyle(fontWeight: FontWeight.w800);
-      } else if (s.startsWith('~~')) {
-        st = const TextStyle(decoration: TextDecoration.lineThrough);
-      } else if (s.startsWith('*')) {
-        st = const TextStyle(fontStyle: FontStyle.italic);
-      } else {
-        st = TextStyle(color: cs.primary);
-      }
-      emitWord(s, m.start, st);
-      i = m.end;
+      if (i < text.length) emitWord(text.substring(i), i, null);
+      return TextSpan(style: style, children: spans);
     }
-    if (i < text.length) emitWord(text.substring(i), i, null);
+
+    // Чистый вид: служебные символы невидимы, но стили текста сохранены.
+    final base = style ?? const TextStyle();
+    final hidden = base.copyWith(
+      fontSize: 0.1,
+      color: Colors.transparent,
+      letterSpacing: 0,
+      height: 1,
+    );
+    for (final run in mdRuns(text)) {
+      final piece = text.substring(run.start, run.end);
+      switch (run.kind) {
+        case MdRunKind.marker:
+          spans.add(TextSpan(text: piece, style: hidden));
+          break;
+        case MdRunKind.bullet:
+          final dots = piece.isEmpty ? '•' : '•${' ' * (piece.length - 1)}';
+          spans.add(
+            TextSpan(
+              text: dots,
+              style: TextStyle(
+                color: cs.primary,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          );
+          break;
+        case MdRunKind.number:
+          spans.add(
+            TextSpan(
+              text: piece,
+              style: TextStyle(
+                color: cs.primary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          );
+          break;
+        case MdRunKind.heading:
+          emitWord(
+            piece,
+            run.start,
+            TextStyle(
+              fontWeight: FontWeight.w800,
+              fontSize: (base.fontSize ?? 17) * 1.2,
+            ),
+          );
+          break;
+        case MdRunKind.quote:
+          emitWord(
+            piece,
+            run.start,
+            TextStyle(
+              fontStyle: FontStyle.italic,
+              color: cs.onSurfaceVariant,
+            ),
+          );
+          break;
+        case MdRunKind.bold:
+          emitWord(
+              piece, run.start, const TextStyle(fontWeight: FontWeight.w800));
+          break;
+        case MdRunKind.italic:
+          emitWord(
+              piece, run.start, const TextStyle(fontStyle: FontStyle.italic));
+          break;
+        case MdRunKind.strike:
+          emitWord(
+            piece,
+            run.start,
+            const TextStyle(decoration: TextDecoration.lineThrough),
+          );
+          break;
+        case MdRunKind.code:
+          emitWord(
+            piece,
+            run.start,
+            TextStyle(
+              fontFamily: 'monospace',
+              color: cs.primary,
+              backgroundColor: cs.primary.withValues(alpha: 0.08),
+            ),
+          );
+          break;
+        case MdRunKind.text:
+          emitWord(piece, run.start, null);
+          break;
+      }
+    }
     return TextSpan(style: style, children: spans);
   }
 }
@@ -154,7 +254,8 @@ class _EditorScreenState extends State<EditorScreen> {
   void initState() {
     super.initState();
     c = StoryController(note.text)
-      ..highlightRepeats = settings.highlightRepeats;
+      ..highlightRepeats = settings.highlightRepeats
+      ..hideMarkers = settings.hideMarkdown;
     _prev = note.text;
     _refreshMarks();
     c.addListener(_onChanged);
@@ -406,6 +507,30 @@ class _EditorScreenState extends State<EditorScreen> {
     );
   }
 
+  Future<void> _openProofread() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => ProofreadSheet(
+        text: c.text,
+        language: settings.proofLang,
+        onApply: (start, end, replacement) {
+          final next = c.text.replaceRange(start, end, replacement);
+          c.value = TextEditingValue(
+            text: next,
+            selection: TextSelection.collapsed(
+              offset: start + replacement.length,
+            ),
+          );
+        },
+        onJump: (start, end) {
+          c.selection = TextSelection(baseOffset: start, extentOffset: end);
+        },
+      ),
+    );
+  }
+
   Future<void> _openVersions() async {
     await Navigator.push(
       context,
@@ -600,6 +725,16 @@ class _EditorScreenState extends State<EditorScreen> {
                   case 'versions':
                     await _openVersions();
                     break;
+                  case 'proofread':
+                    await _openProofread();
+                    break;
+                  case 'hideMarkdown':
+                    settings.change(
+                      () => settings.hideMarkdown = !settings.hideMarkdown,
+                    );
+                    c.hideMarkers = settings.hideMarkdown;
+                    setState(() {});
+                    break;
                   case 'shareMd':
                     await _shareNote(markdown: true);
                     break;
@@ -611,14 +746,29 @@ class _EditorScreenState extends State<EditorScreen> {
                     break;
                 }
               },
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'versions', child: Text('История версий')),
-                PopupMenuItem(value: 'shareMd', child: Text('Поделиться .md')),
-                PopupMenuItem(
+              itemBuilder: (_) => [
+                const PopupMenuItem(
+                  value: 'versions',
+                  child: Text('История версий'),
+                ),
+                const PopupMenuItem(
+                  value: 'proofread',
+                  child: Text('Вычитка (орфография)'),
+                ),
+                CheckedPopupMenuItem(
+                  value: 'hideMarkdown',
+                  checked: settings.hideMarkdown,
+                  child: const Text('Скрывать разметку'),
+                ),
+                const PopupMenuItem(
+                  value: 'shareMd',
+                  child: Text('Поделиться .md'),
+                ),
+                const PopupMenuItem(
                   value: 'shareTxt',
                   child: Text('Поделиться .txt'),
                 ),
-                PopupMenuItem(
+                const PopupMenuItem(
                   value: 'delete',
                   child: Text('Удалить в корзину'),
                 ),

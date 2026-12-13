@@ -1,13 +1,19 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'screens/home_screen.dart';
 import 'screens/lock_screen.dart';
 import 'screens/onboarding_screen.dart';
+import 'screens/splash_screen.dart';
 import 'state/settings.dart';
 import 'theme.dart';
 
 class StoryNotesApp extends StatelessWidget {
-  const StoryNotesApp({super.key});
+  const StoryNotesApp({super.key, this.splash = true});
+
+  /// Заставку можно отключить в тестах, чтобы не ждать таймер.
+  final bool splash;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -18,8 +24,49 @@ class StoryNotesApp extends StatelessWidget {
           themeMode: settings.mode,
           theme: buildTheme(Brightness.light),
           darkTheme: buildTheme(Brightness.dark),
-          home: const RootGate(),
+          home: splash ? const SplashGate() : const RootGate(),
         ),
+      );
+}
+
+/// Показывает заставку, затем мягко переходит к основному экрану.
+class SplashGate extends StatefulWidget {
+  const SplashGate({
+    super.key,
+    this.duration = const Duration(milliseconds: 1600),
+  });
+
+  final Duration duration;
+
+  @override
+  State<SplashGate> createState() => _SplashGateState();
+}
+
+class _SplashGateState extends State<SplashGate> {
+  Timer? _timer;
+  bool _done = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer(widget.duration, () {
+      if (mounted) setState(() => _done = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedSwitcher(
+        duration: const Duration(milliseconds: 450),
+        switchInCurve: Curves.easeOut,
+        child: _done
+            ? const RootGate(key: ValueKey('root'))
+            : const SplashScreen(key: ValueKey('splash')),
       );
 }
 

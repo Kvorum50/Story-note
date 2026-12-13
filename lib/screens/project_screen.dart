@@ -4,6 +4,10 @@ import '../models/models.dart';
 import '../state/settings.dart';
 import '../state/store.dart';
 import '../theme.dart';
+import '../utils/epub.dart';
+import '../utils/export.dart';
+import '../utils/nav.dart';
+import '../utils/text.dart';
 import '../widgets/template_sheet.dart';
 import 'editor_screen.dart';
 
@@ -12,10 +16,7 @@ class ProjectScreen extends StatelessWidget {
   final Project project;
 
   Future<void> _open(BuildContext context, Note n) async {
-    await Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => EditorScreen(note: n)),
-    );
+    await Navigator.push(context, noteRoute(EditorScreen(note: n)));
     await store.flushNow();
     if (n.text.trim().isEmpty && n.deletedAt == null) {
       await store.deleteNoteForever(n);
@@ -140,6 +141,46 @@ class ProjectScreen extends StatelessWidget {
     if (ok == true) await store.trashNote(n);
   }
 
+  /// Собирает главы произведения в один EPUB и открывает «Поделиться».
+  Future<void> _exportEpub(BuildContext context) async {
+    final chapters = store.notesForProject(project.id);
+    if (chapters.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('В произведении пока нет глав.')),
+      );
+      return;
+    }
+    try {
+      final bytes = buildEpub(
+        title: project.name,
+        chapters: [
+          for (final n in chapters)
+            EpubChapter(title: n.title, body: _chapterBody(n)),
+        ],
+      );
+      await shareBytesFile(
+        filename: '${safeFileName(project.name)}.epub',
+        bytes: bytes,
+        mime: 'application/epub+zip',
+        subject: project.name,
+      );
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось собрать EPUB: $e')),
+      );
+    }
+  }
+
+  /// Убирает первую строку, если она дублирует название главы.
+  String _chapterBody(Note n) {
+    final lines = n.text.split('\n');
+    if (lines.length > 1 && stripMarkdown(lines.first).trim() == n.title) {
+      return lines.skip(1).join('\n').trimLeft();
+    }
+    return n.text;
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -227,6 +268,15 @@ class ProjectScreen extends StatelessWidget {
           appBar: AppBar(
             title: Text(p.name),
             actions: [
+              PopupMenuButton<String>(
+                tooltip: 'Экспорт',
+                onSelected: (v) {
+                  if (v == 'epub') _exportEpub(context);
+                },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'epub', child: Text('Собрать EPUB')),
+                ],
+              ),
               IconButton(
                 tooltip: 'Изменить',
                 onPressed: () => _edit(context),

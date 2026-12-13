@@ -6,11 +6,13 @@ import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:story_notes/models/models.dart';
+import 'package:story_notes/screens/diff_screen.dart';
 import 'package:story_notes/screens/entities_screen.dart';
 import 'package:story_notes/screens/lock_screen.dart';
 import 'package:story_notes/screens/onboarding_screen.dart';
 import 'package:story_notes/screens/project_screen.dart';
 import 'package:story_notes/screens/settings_screen.dart';
+import 'package:story_notes/screens/splash_screen.dart';
 import 'package:story_notes/screens/stats_screen.dart';
 import 'package:story_notes/screens/timeline_screen.dart';
 import 'package:story_notes/screens/trash_screen.dart';
@@ -119,6 +121,27 @@ void main() {
 
   testWidgets('экран PIN', (tester) async {
     await pumpScreen(tester, const LockScreen(onUnlock: _noop));
+  });
+
+  testWidgets('сравнение версий', (tester) async {
+    final oldVersion = NoteVersion(
+      noteId: chapter.id,
+      text: 'Туман пришёл раньше.\nВейс ждал.',
+      createdAt: DateTime.now().subtract(const Duration(days: 1)),
+    );
+    final newVersion = NoteVersion(
+      noteId: chapter.id,
+      text: 'Туман пришёл раньше.\nВейс вернулся.\nМаяк погас.',
+      createdAt: DateTime.now(),
+    );
+    await pumpScreen(
+      tester,
+      DiffScreen(oldVersion: oldVersion, newVersion: newVersion),
+    );
+  });
+
+  testWidgets('заставка', (tester) async {
+    await pumpScreen(tester, const SplashScreen());
   });
 }
 

@@ -49,7 +49,10 @@ class AppSettings extends ChangeNotifier {
       justify = false,
       onboarded = false,
       highlightRepeats = true,
+      hideMarkdown = true,
+      autoBackup = true,
       remind = false;
+  String proofLang = 'ru-RU';
   int remindHour = 19, remindMinute = 0;
   double botX = -1, botY = -1; // доля экрана; -1 = позиция по умолчанию
   String pinHash = '';
@@ -136,6 +139,9 @@ class AppSettings extends ChangeNotifier {
           'onboarded': onboarded,
           'pin': pinHash,
           'repeats': highlightRepeats,
+          'hideMarkdown': hideMarkdown,
+          'autoBackup': autoBackup,
+          'proofLang': proofLang,
           'remind': remind,
           'remindHour': remindHour,
           'remindMinute': remindMinute,
@@ -189,6 +195,9 @@ class AppSettings extends ChangeNotifier {
         ); // старым пользователям — без онбординга
         pinHash = _str(j['pin'], '');
         highlightRepeats = _bool(j['repeats'], true);
+        hideMarkdown = _bool(j['hideMarkdown'], true);
+        autoBackup = _bool(j['autoBackup'], true);
+        proofLang = _str(j['proofLang'], 'ru-RU');
         remind = _bool(j['remind'], false);
         remindHour = _clampInt(j['remindHour'], 0, 23, 19);
         remindMinute = _clampInt(j['remindMinute'], 0, 59, 0);

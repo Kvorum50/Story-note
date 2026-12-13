@@ -1,12 +1,14 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:path/path.dart' as p;
 
 import '../ai/ai_client.dart';
 import '../ai/presets.dart';
 import '../state/settings.dart';
 import '../state/store.dart';
 import '../theme.dart';
+import '../utils/backup.dart';
 import '../utils/export.dart';
 import '../widgets/bot_face.dart';
 
@@ -308,6 +310,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  Future<void> _backupNow() async {
+    try {
+      final data = await store.buildExport();
+      final file = await writeBackup(data);
+      _snack('Копия сохранена: ${p.basename(file.path)}');
+    } catch (e) {
+      _snack('Не удалось сохранить копию: $e');
+    }
+  }
+
   Future<void> _importAll() async {
     try {
       final raw = await pickJsonFile();
@@ -571,6 +583,57 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 onTap: _pickRemindTime,
               ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Скрывать Markdown-разметку'),
+              subtitle: const Text(
+                'Символы **, ~~, # не видны, а текст сразу выглядит готовым',
+              ),
+              value: settings.hideMarkdown,
+              onChanged: (v) =>
+                  settings.change(() => settings.hideMarkdown = v),
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Язык вычитки'),
+              trailing: DropdownButton<String>(
+                value: settings.proofLang,
+                underline: const SizedBox.shrink(),
+                items: const [
+                  DropdownMenuItem(value: 'ru-RU', child: Text('Русский')),
+                  DropdownMenuItem(value: 'en-US', child: Text('English')),
+                  DropdownMenuItem(value: 'uk-UA', child: Text('Українська')),
+                  DropdownMenuItem(value: 'de-DE', child: Text('Deutsch')),
+                ],
+                onChanged: (v) {
+                  if (v != null) settings.change(() => settings.proofLang = v);
+                },
+              ),
+            ),
+            section('Резервные копии'),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Сохранять копию раз в день'),
+              subtitle: const Text(
+                'В папке приложения, последние 10 копий. Не заменяет '
+                'экспорт библиотеки.',
+              ),
+              value: settings.autoBackup,
+              onChanged: (v) => settings.change(() => settings.autoBackup = v),
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.backup_outlined),
+              title: const Text('Создать копию сейчас'),
+              subtitle:
+                  const Text('JSON со всеми заметками, карточками и версиями'),
+              trailing: IconButton(
+                tooltip: 'Создать',
+                onPressed: _backupNow,
+                icon: const Icon(Icons.save_alt),
+              ),
+              onTap: _backupNow,
+            ),
             section('Помощник на экране'),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,

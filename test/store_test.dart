@@ -194,4 +194,65 @@ void main() {
       expect(store.notes, hasLength(1));
     });
   });
+
+  group('Массовые действия', () {
+    test('переносит заметки в произведение и задаёт порядок', () async {
+      final project = Project(
+        id: 'bulk-project',
+        name: 'Сборник',
+        createdAt: DateTime.now(),
+      );
+      await store.addProject(project);
+      final a = Note(id: 'bulk-a', text: 'А', createdAt: DateTime.now());
+      final b = Note(id: 'bulk-b', text: 'Б', createdAt: DateTime.now());
+      await store.addNote(a);
+      await store.addNote(b);
+
+      await store.moveNotesToProject([a, b], project.id);
+      expect(a.projectId, project.id);
+      expect(store.notesForProject(project.id), hasLength(2));
+      expect(store.notesForProject(project.id).map((n) => n.id), [
+        'bulk-a',
+        'bulk-b',
+      ]);
+
+      await store.moveNotesToProject([a], null);
+      expect(a.projectId, isNull);
+      expect(store.notesForProject(project.id), hasLength(1));
+    });
+
+    test('добавляет и убирает теги сразу у нескольких заметок', () async {
+      final a = Note(id: 'tag-a', text: 'А', createdAt: DateTime.now());
+      final b = Note(
+        id: 'tag-b',
+        text: 'Б',
+        createdAt: DateTime.now(),
+        tags: ['Драма'],
+      );
+      await store.addNote(a);
+      await store.addNote(b);
+
+      await store.addTagsToNotes([a, b], ['Новое', '  ']);
+      expect(a.tags, ['Новое']);
+      expect(b.tags, containsAll(<String>['Драма', 'Новое']));
+      expect(store.allTags, contains('Новое'));
+
+      await store.removeTagFromNotes([a, b], 'Новое');
+      expect(a.tags, isEmpty);
+      expect(b.tags, ['Драма']);
+    });
+
+    test('отправляет несколько заметок в корзину', () async {
+      final a = Note(id: 'trash-a', text: 'А', createdAt: DateTime.now());
+      final b = Note(id: 'trash-b', text: 'Б', createdAt: DateTime.now());
+      await store.addNote(a);
+      await store.addNote(b);
+
+      await store.trashNotes([a, b]);
+      expect(store.active, isEmpty);
+      expect(store.trashed, hasLength(2));
+      final fromDb = await store.db.notes();
+      expect(fromDb.where((n) => n.deletedAt != null), hasLength(2));
+    });
+  });
 }

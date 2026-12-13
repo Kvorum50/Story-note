@@ -37,6 +37,23 @@ Future<void> sharePlainText(String text, {String? subject}) async {
   await Share.share(text, subject: subject);
 }
 
+/// Сохраняет байты (EPUB и т.п.) во временный файл и открывает «Поделиться».
+Future<void> shareBytesFile({
+  required String filename,
+  required List<int> bytes,
+  String mime = 'application/octet-stream',
+  String? subject,
+}) async {
+  final dir = await getTemporaryDirectory();
+  final file = File(p.join(dir.path, safeFileName(filename)));
+  await file.writeAsBytes(bytes, flush: true);
+  await Share.shareXFiles(
+    [XFile(file.path, mimeType: mime)],
+    subject: subject,
+    text: subject,
+  );
+}
+
 String noteAsMarkdown(Note n) {
   final buffer = StringBuffer();
   if (n.tags.isNotEmpty) {

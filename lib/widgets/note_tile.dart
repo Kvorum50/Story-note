@@ -11,11 +11,15 @@ class NoteTile extends StatelessWidget {
     required this.note,
     required this.onTap,
     this.onLongPress,
+    this.selected,
   });
 
   final Note note;
   final VoidCallback onTap;
   final VoidCallback? onLongPress;
+
+  /// null — обычный режим; true/false — режим множественного выбора.
+  final bool? selected;
 
   @override
   Widget build(BuildContext context) {
@@ -28,6 +32,21 @@ class NoteTile extends StatelessWidget {
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: writing(19, weight: FontWeight.w700),
+    );
+    final titleRow = Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (selected != null)
+          Padding(
+            padding: const EdgeInsets.only(right: 8, top: 1),
+            child: Icon(
+              selected! ? Icons.check_circle : Icons.radio_button_unchecked,
+              size: 22,
+              color: selected! ? tc : cs.outline,
+            ),
+          ),
+        Expanded(child: title),
+      ],
     );
     final preview = (note.preview.isEmpty || settings.previewLines == 0)
         ? const SizedBox.shrink()
@@ -89,7 +108,9 @@ class NoteTile extends StatelessWidget {
       return Padding(
         padding: const EdgeInsets.only(bottom: 12),
         child: Material(
-          color: cs.surfaceContainerLow,
+          color: selected == true
+              ? cs.surfaceContainerHigh
+              : cs.surfaceContainerLow,
           borderRadius: BorderRadius.circular(settings.radius),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
@@ -105,7 +126,7 @@ class NoteTile extends StatelessWidget {
                       padding: const EdgeInsets.all(16),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [title, preview, footer],
+                        children: [titleRow, preview, footer],
                       ),
                     ),
                   ),
@@ -118,7 +139,9 @@ class NoteTile extends StatelessWidget {
     }
 
     return Material(
-      color: Theme.of(context).scaffoldBackgroundColor,
+      color: selected == true
+          ? cs.surfaceContainerHigh
+          : Theme.of(context).scaffoldBackgroundColor,
       child: InkWell(
         onTap: onTap,
         onLongPress: onLongPress,
@@ -151,7 +174,7 @@ class NoteTile extends StatelessWidget {
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [title, preview, footer],
+                  children: [titleRow, preview, footer],
                 ),
               ),
             ],

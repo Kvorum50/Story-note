@@ -60,6 +60,128 @@ List<MdBlock> parseMarkdown(String source) {
   return out;
 }
 
+/// Роль фрагмента текста в редакторе.
+///
+/// [marker] — служебные символы (`#`, `**`, `~~`, `>`), которые в режиме
+/// «чистого текста» рисуются невидимыми; [bullet] — маркер списка, который
+/// заменяется точкой; [number] — номер пункта, остаётся видимым.
+enum MdRunKind {
+  text,
+  marker,
+  heading,
+  quote,
+  bullet,
+  number,
+  bold,
+  italic,
+  strike,
+  code,
+}
+
+class MdRun {
+  const MdRun(this.start, this.end, this.kind);
+  final int start;
+  final int end;
+  final MdRunKind kind;
+
+  int get length => end - start;
+}
+
+final _headingLine = RegExp(r'^(#{1,3})[ \t]+');
+final _quoteLine = RegExp(r'^>[ \t]*');
+final _bulletLine = RegExp(r'^[-*+][ \t]+');
+final _numberedLine = RegExp(r'^(\d+[.)])[ \t]+');
+final _inlineMd = RegExp(
+  r'\*\*([^*\n]+)\*\*|\*([^*\n]+)\*|~~([^~\n]+)~~|`([^`\n]+)`',
+);
+
+/// Размечает текст на непрерывные фрагменты для редактора.
+/// Сумма всех фрагментов ровно покрывает исходный текст.
+List<MdRun> mdRuns(String text) {
+  final runs = <MdRun>[];
+  if (text.isEmpty) return runs;
+  var lineStart = 0;
+  while (lineStart <= text.length) {
+    var lineEnd = text.indexOf('\n', lineStart);
+    if (lineEnd < 0) lineEnd = text.length;
+    _parseLine(text, lineStart, lineEnd, runs);
+    if (lineEnd >= text.length) break;
+    runs.add(MdRun(lineEnd, lineEnd + 1, MdRunKind.text));
+    lineStart = lineEnd + 1;
+  }
+  return runs;
+}
+
+void _parseLine(String text, int start, int end, List<MdRun> runs) {
+  if (start >= end) return;
+  final line = text.substring(start, end);
+
+  final heading = _headingLine.firstMatch(line);
+  if (heading != null) {
+    final markerEnd = start + heading.end;
+    runs.add(MdRun(start, markerEnd, MdRunKind.marker));
+    _inlineText(text, markerEnd, end, runs, MdRunKind.heading);
+    return;
+  }
+  final quote = _quoteLine.firstMatch(line);
+  if (quote != null) {
+    final markerEnd = start + quote.end;
+    runs.add(MdRun(start, markerEnd, MdRunKind.marker));
+    _inlineText(text, markerEnd, end, runs, MdRunKind.quote);
+    return;
+  }
+  final bullet = _bulletLine.firstMatch(line);
+  if (bullet != null) {
+    final markerEnd = start + bullet.end;
+    runs.add(MdRun(start, markerEnd, MdRunKind.bullet));
+    _inlineText(text, markerEnd, end, runs, MdRunKind.text);
+    return;
+  }
+  final numbered = _numberedLine.firstMatch(line);
+  if (numbered != null) {
+    final markerEnd = start + numbered.end;
+    runs.add(MdRun(start, markerEnd, MdRunKind.number));
+    _inlineText(text, markerEnd, end, runs, MdRunKind.text);
+    return;
+  }
+  _inlineText(text, start, end, runs, MdRunKind.text);
+}
+
+void _inlineText(
+  String text,
+  int start,
+  int end,
+  List<MdRun> runs,
+  MdRunKind base,
+) {
+  if (start >= end) return;
+  final line = text.substring(start, end);
+  var i = 0;
+  void addText(int from, int to) {
+    if (to <= from) return;
+    runs.add(MdRun(start + from, start + to, base));
+  }
+
+  for (final m in _inlineMd.allMatches(line)) {
+    if (m.start > i) addText(i, m.start);
+    final full = m.group(0)!;
+    final markerLen = full.startsWith('`') ? 1 : 2;
+    final kind = m.group(1) != null
+        ? MdRunKind.bold
+        : (m.group(2) != null
+            ? MdRunKind.italic
+            : (m.group(3) != null ? MdRunKind.strike : MdRunKind.code));
+    runs.add(
+        MdRun(start + m.start, start + m.start + markerLen, MdRunKind.marker));
+    runs.add(
+      MdRun(start + m.start + markerLen, start + m.end - markerLen, kind),
+    );
+    runs.add(MdRun(start + m.end - markerLen, start + m.end, MdRunKind.marker));
+    i = m.end;
+  }
+  addText(i, line.length);
+}
+
 final _inline = RegExp(r'\*\*([^*]+)\*\*|\*([^*]+)\*|~~([^~]+)~~|`([^`]+)`');
 
 /// Инлайн-разметка: **жирный**, *курсив*, ~~зачёркнутый~~, `код`.

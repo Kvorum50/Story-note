@@ -277,6 +277,50 @@ class Store extends ChangeNotifier {
     }
   }
 
+  /// Переносит заметки в произведение (null — без произведения).
+  Future<void> moveNotesToProject(
+      Iterable<Note> list, String? projectId) async {
+    var position = projectId == null ? 0 : nextPosition(projectId);
+    for (final n in list) {
+      n.projectId = projectId;
+      if (projectId != null) n.position = position++;
+      await db.putNote(n);
+    }
+    notifyListeners();
+  }
+
+  /// Добавляет теги сразу нескольким заметкам.
+  Future<void> addTagsToNotes(
+      Iterable<Note> list, Iterable<String> tags) async {
+    final clean = tags.map((t) => t.trim()).where((t) => t.isNotEmpty);
+    if (clean.isEmpty) return;
+    for (final n in list) {
+      n.tags = <String>{...n.tags, ...clean}.toList();
+      await db.putNote(n);
+    }
+    notifyListeners();
+  }
+
+  /// Убирает тег у нескольких заметок.
+  Future<void> removeTagFromNotes(Iterable<Note> list, String tag) async {
+    for (final n in list) {
+      if (!n.tags.contains(tag)) continue;
+      n.tags = n.tags.where((t) => t != tag).toList();
+      await db.putNote(n);
+    }
+    notifyListeners();
+  }
+
+  /// Отправляет несколько заметок в корзину одним действием.
+  Future<void> trashNotes(Iterable<Note> list) async {
+    final now = DateTime.now();
+    for (final n in list) {
+      n.deletedAt = now;
+      await db.putNote(n);
+    }
+    notifyListeners();
+  }
+
   /// Вызывается редактором на каждое изменение текста.
   void noteEdited(Note n, int delta) {
     n.updatedAt = DateTime.now();
