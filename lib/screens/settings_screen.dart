@@ -537,15 +537,39 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ],
             ),
             section('Писательские настройки'),
+            SegmentedButton<StatUnit>(
+              segments: const [
+                ButtonSegment(
+                  value: StatUnit.words,
+                  icon: Icon(Icons.text_fields, size: 18),
+                  label: Text('Слова'),
+                ),
+                ButtonSegment(
+                  value: StatUnit.chars,
+                  icon: Icon(Icons.tag, size: 18),
+                  label: Text('Символы'),
+                ),
+              ],
+              selected: {settings.statUnit},
+              onSelectionChanged: (set) => settings.change(
+                () => settings.statUnit = set.first,
+              ),
+            ),
             sliderRow(
               'Цель в день',
-              settings.dailyGoal.clamp(0, 3000).toDouble(),
+              settings.goalValue
+                  .clamp(
+                    0,
+                    settings.statUnit == StatUnit.words ? 3000 : 50000,
+                  )
+                  .toDouble(),
               0,
-              3000,
-              divisions: 30,
-              fmt: (v) => '${v.round()} слов',
-              onChanged: (v) =>
-                  settings.change(() => settings.dailyGoal = v.round()),
+              settings.statUnit == StatUnit.words ? 3000 : 50000,
+              divisions: settings.statUnit == StatUnit.words ? 30 : 50,
+              fmt: (v) => '${v.round()} ${settings.unitGenitive}',
+              onChanged: (v) => settings.change(
+                () => settings.setGoalValue(v.round()),
+              ),
             ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,

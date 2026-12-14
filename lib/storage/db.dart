@@ -20,7 +20,7 @@ class AppDb {
     final path = p.join(await getDatabasesPath(), fileName);
     return openDatabase(
       path,
-      version: 1,
+      version: 3,
       onCreate: (d, version) async {
         await d.execute('''
           CREATE TABLE projects(
@@ -42,6 +42,7 @@ class AppDb {
             pinned INTEGER NOT NULL DEFAULT 0,
             favorite INTEGER NOT NULL DEFAULT 0,
             deleted TEXT,
+            status TEXT NOT NULL DEFAULT 'draft',
             tags TEXT NOT NULL DEFAULT '[]'
           )
         ''');
@@ -54,7 +55,8 @@ class AppDb {
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             noteId TEXT NOT NULL,
             text TEXT NOT NULL,
-            created TEXT NOT NULL
+            created TEXT NOT NULL,
+            name TEXT NOT NULL DEFAULT ''
           )
         ''');
         await d.execute(
@@ -84,7 +86,8 @@ class AppDb {
         await d.execute('''
           CREATE TABLE stats(
             day TEXT PRIMARY KEY,
-            words INTEGER NOT NULL DEFAULT 0
+            words INTEGER NOT NULL DEFAULT 0,
+            chars INTEGER NOT NULL DEFAULT 0
           )
         ''');
         await d.execute('''
@@ -97,6 +100,21 @@ class AppDb {
           )
         ''');
         await d.execute('CREATE INDEX idx_chat_note ON chat(noteId, id)');
+      },
+      onUpgrade: (d, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          await d.execute(
+            "ALTER TABLE notes ADD COLUMN status TEXT NOT NULL DEFAULT 'draft'",
+          );
+          await d.execute(
+            'ALTER TABLE stats ADD COLUMN chars INTEGER NOT NULL DEFAULT 0',
+          );
+        }
+        if (oldVersion < 3) {
+          await d.execute(
+            "ALTER TABLE versions ADD COLUMN name TEXT NOT NULL DEFAULT ''",
+          );
+        }
       },
     );
   }
@@ -131,6 +149,13 @@ class AppDb {
     final rows = await (await db).query('stats');
     return {
       for (final r in rows) '${r['day']}': (r['words'] as num?)?.toInt() ?? 0,
+    };
+  }
+
+  Future<Map<String, int>> charStats() async {
+    final rows = await (await db).query('stats');
+    return {
+      for (final r in rows) '${r['day']}': (r['chars'] as num?)?.toInt() ?? 0,
     };
   }
 
@@ -225,7 +250,11 @@ class AppDb {
   }
 
   // ── Статистика ───────────────────────────────────────────
-  Future<void> setWords(String day, int words) async {
+  Future<void> setStats(
+    String day, {
+    required int words,
+    required int chars,
+  }) async {
     final d = await db;
     final rows = await d.query(
       'stats',
@@ -235,11 +264,11 @@ class AppDb {
       limit: 1,
     );
     if (rows.isEmpty) {
-      await d.insert('stats', {'day': day, 'words': words});
+      await d.insert('stats', {'day': day, 'words': words, 'chars': chars});
     } else {
       await d.update(
         'stats',
-        {'words': words},
+        {'words': words, 'chars': chars},
         where: 'day = ?',
         whereArgs: [day],
       );
@@ -270,6 +299,15 @@ class AppDb {
 
   Future<void> insertVersion(NoteVersion v) async {
     await (await db).insert('versions', v.toMap());
+  }
+
+  Future<void> renameVersion(int id, String name) async {
+    await (await db).update(
+      'versions',
+      {'name': name},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
   }
 
   Future<void> trimVersions(String noteId, int keep) async {

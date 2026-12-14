@@ -3,12 +3,14 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../design.dart';
 import '../models/models.dart';
 import '../state/settings.dart';
 import '../state/store.dart';
 import '../theme.dart';
 import '../utils/backup.dart';
 import '../utils/export.dart';
+import '../utils/home_widget.dart';
 import '../utils/nav.dart';
 import '../utils/text.dart';
 import '../widgets/assistant.dart';
@@ -75,11 +77,11 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Мягкое напоминание о дневной цели: один баннер в день, после
   /// выбранного времени и только если сегодня ещё нет слов.
   Future<void> _maybeRemind() async {
-    if (!mounted || !settings.remind || settings.dailyGoal <= 0) return;
+    if (!mounted || !settings.remind || settings.goalValue <= 0) return;
     final now = DateTime.now();
     final target = settings.remindHour * 60 + settings.remindMinute;
     if (now.hour * 60 + now.minute < target) return;
-    if (store.wordsToday > 0) return;
+    if (store.todayValue > 0) return;
 
     final pr = await SharedPreferences.getInstance();
     final day = todayKey();
@@ -92,7 +94,7 @@ class _HomeScreenState extends State<HomeScreen> {
       MaterialBanner(
         leading: const Icon(Icons.auto_stories_outlined),
         content: Text(
-          'Цель на сегодня — ${settings.dailyGoal} слов. '
+          'Цель на сегодня — ${settings.goalValue} ${settings.unitGenitive}. '
           'Ещё ни одного? Самое время начать.',
         ),
         actions: [
@@ -499,71 +501,87 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return AssistantOverlay(
-      child: Scaffold(
-        floatingActionButton: FloatingActionButton.extended(
-          onPressed: create,
-          icon: const Icon(Icons.edit_outlined),
-          label: const Text('Новая заметка'),
-        ),
-        body: SafeArea(
-          child: ListenableBuilder(
-            listenable: Listenable.merge([store, settings]),
-            builder: (context, _) {
-              final shown = visible();
-              final selecting = selected.isNotEmpty;
-              return Column(
-                children: [
-                  if (selecting) _selectionBar(cs),
-                  Expanded(
-                    child: ListView.builder(
-                      padding: const EdgeInsets.fromLTRB(22, 16, 22, 110),
-                      itemCount: shown.length + 1,
-                      itemBuilder: (context, index) {
-                        if (index == 0) return _header(cs, shown.length);
-                        final n = shown[index - 1];
-                        return Dismissible(
-                          key: ValueKey(n.id),
-                          direction: selecting
-                              ? DismissDirection.none
-                              : DismissDirection.endToStart,
-                          background: Container(
-                            alignment: Alignment.centerRight,
-                            padding: const EdgeInsets.only(right: 20),
-                            color: cs.errorContainer,
-                            child: Icon(
-                              Icons.delete_outline,
-                              color: cs.onErrorContainer,
+    return WidgetSync(
+      child: AssistantOverlay(
+        child: Scaffold(
+          floatingActionButton: FloatingActionButton.extended(
+            heroTag: 'fab-home',
+            onPressed: create,
+            icon: const Icon(Icons.edit_outlined),
+            label: const Text('Новая заметка'),
+          ),
+          body: SafeArea(
+            child: ListenableBuilder(
+              listenable: Listenable.merge([store, settings]),
+              builder: (context, _) {
+                final shown = visible();
+                final selecting = selected.isNotEmpty;
+                return Column(
+                  children: [
+                    if (selecting) _selectionBar(cs),
+                    Expanded(
+                      child: ListView.builder(
+                        padding: const EdgeInsets.fromLTRB(22, 16, 22, 110),
+                        itemCount: shown.length + 1,
+                        itemBuilder: (context, index) {
+                          if (index == 0) return _header(cs, shown.length);
+                          final n = shown[index - 1];
+                          return Dismissible(
+                            key: ValueKey(n.id),
+                            direction: selecting
+                                ? DismissDirection.none
+                                : DismissDirection.endToStart,
+                            background: Container(
+                              alignment: Alignment.centerRight,
+                              padding: const EdgeInsets.only(right: 20),
+                              color: cs.errorContainer,
+                              child: Icon(
+                                Icons.delete_outline,
+                                color: cs.onErrorContainer,
+                              ),
                             ),
-                          ),
-                          onDismissed: (_) async {
-                            selected.remove(n.id);
-                            await store.trashNote(n);
-                            if (!context.mounted) return;
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: const Text('Заметка в корзине'),
-                                action: SnackBarAction(
-                                  label: 'Вернуть',
-                                  onPressed: () => store.restoreNote(n),
+                            onDismissed: (_) async {
+                              selected.remove(n.id);
+                              await store.trashNote(n);
+                              if (!context.mounted) return;
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: const Text('Заметка в корзине'),
+                                  action: SnackBarAction(
+                                    label: 'Вернуть',
+                                    onPressed: () => store.restoreNote(n),
+                                  ),
+                                ),
+                              );
+                            },
+                            child: TweenAnimationBuilder<double>(
+                              tween: Tween(begin: 0, end: 1),
+                              duration: const Duration(milliseconds: 260),
+                              curve: Curves.easeOutCubic,
+                              builder: (context, value, child) => Opacity(
+                                opacity: value,
+                                child: Transform.translate(
+                                  offset: Offset(0, (1 - value) * 8),
+                                  child: child,
                                 ),
                               ),
-                            );
-                          },
-                          child: NoteTile(
-                            note: n,
-                            selected:
-                                selecting ? selected.contains(n.id) : null,
-                            onTap: () => selecting ? _toggleSelect(n) : open(n),
-                            onLongPress: () => _toggleSelect(n),
-                          ),
-                        );
-                      },
+                              child: NoteTile(
+                                note: n,
+                                selected:
+                                    selecting ? selected.contains(n.id) : null,
+                                onTap: () =>
+                                    selecting ? _toggleSelect(n) : open(n),
+                                onLongPress: () => _toggleSelect(n),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
                     ),
-                  ),
-                ],
-              );
-            },
+                  ],
+                );
+              },
+            ),
           ),
         ),
       ),
@@ -755,6 +773,11 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
         ),
+        if (query.isEmpty && filter == null && store.lastEdited != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: _continueCard(cs, store.lastEdited!),
+          ),
         if (hasAdvanced)
           Padding(
             padding: const EdgeInsets.only(top: 8),
@@ -846,12 +869,167 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
         const SizedBox(height: 4),
+        if (shownCount == 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 18),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.fromLTRB(20, 26, 20, 22),
+              decoration: BoxDecoration(
+                color: cs.surfaceContainerLow,
+                borderRadius: BorderRadius.circular(settings.radius),
+              ),
+              child: Column(
+                children: [
+                  Icon(
+                    query.isEmpty
+                        ? Icons.auto_stories_outlined
+                        : Icons.search_off,
+                    size: 42,
+                    color: cs.primary,
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    query.isEmpty
+                        ? (filter == null
+                            ? 'Пока нет заметок'
+                            : 'В этом фильтре пусто')
+                        : 'Ничего не нашлось',
+                    style: writing(18, weight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    query.isEmpty
+                        ? 'Начните главу, сцену или идею — всё останется на устройстве.'
+                        : 'Попробуйте другой запрос или сбросьте фильтры.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: cs.onSurfaceVariant),
+                  ),
+                  const SizedBox(height: 14),
+                  if (query.isEmpty && filter == null)
+                    FilledButton.icon(
+                      onPressed: create,
+                      icon: const Icon(Icons.edit_outlined),
+                      label: const Text('Новая заметка'),
+                    )
+                  else
+                    TextButton(
+                      onPressed: () => setState(() {
+                        query = '';
+                        filter = null;
+                        titleOnly = false;
+                        from = null;
+                        to = null;
+                        entityFilter = null;
+                      }),
+                      child: const Text('Сбросить поиск'),
+                    ),
+                ],
+              ),
+            ),
+          ),
       ],
     );
   }
 
+  Widget _continueCard(ColorScheme cs, Note n) {
+    final goal = settings.goalValue;
+    final today = store.todayValue;
+    final progress =
+        goal <= 0 ? 0.0 : (today / goal).clamp(0.0, 1.0).toDouble();
+    final metric = settings.statUnit == StatUnit.words
+        ? '${fmtCompact(n.words)} слов'
+        : '${fmtCompact(n.chars)} символов';
+    return Material(
+      color: cs.primaryContainer,
+      borderRadius: BorderRadius.circular(settings.radius + 2),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => open(n),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.play_circle_outline,
+                          size: 16,
+                          color: cs.onPrimaryContainer,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          'Продолжить',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.4,
+                            color: cs.onPrimaryContainer,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      n.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: writing(19, weight: FontWeight.w700).copyWith(
+                        color: cs.onPrimaryContainer,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      '$metric · ${relativeTime(n.updatedAt)}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: cs.onPrimaryContainer.withValues(alpha: 0.7),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              if (goal > 0)
+                SizedBox(
+                  width: 46,
+                  height: 46,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      CircularProgressIndicator(
+                        value: progress,
+                        strokeWidth: 4,
+                        backgroundColor: cs.onPrimaryContainer.withValues(
+                          alpha: 0.15,
+                        ),
+                      ),
+                      Text(
+                        '${(progress * 100).round()}%',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          color: cs.onPrimaryContainer,
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              else
+                Icon(Icons.arrow_forward, color: cs.onPrimaryContainer),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _projectCard(ColorScheme cs, Project p) {
-    final words = store.wordsOfProject(p.id);
+    final words = store.valueOfProject(p.id);
     final progress =
         p.goal <= 0 ? 0.0 : (words / p.goal).clamp(0.0, 1.0).toDouble();
     return SizedBox(
@@ -878,7 +1056,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '$words слов · ${store.notesForProject(p.id).length} глав',
+                  '$words ${settings.unitGenitive} · '
+                  '${store.notesForProject(p.id).length} глав',
                   style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
                 ),
                 const Spacer(),

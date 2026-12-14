@@ -2,9 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import 'screens/home_screen.dart';
 import 'screens/lock_screen.dart';
 import 'screens/onboarding_screen.dart';
+import 'screens/shell_screen.dart';
 import 'screens/splash_screen.dart';
 import 'state/settings.dart';
 import 'theme.dart';
@@ -98,7 +98,7 @@ class _RootGateState extends State<RootGate> {
           if (_locked) {
             return LockScreen(onUnlock: () => setState(() => _locked = false));
           }
-          return const HomeScreen();
+          return const ShellScreen();
         },
       );
 }

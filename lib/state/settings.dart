@@ -18,6 +18,16 @@ const accents = [
 const defaultTags = ['Фэнтези', 'Детектив', 'Идеи', 'Драма'];
 const favFilter = '★ Избранное';
 
+/// Что считается основной единицей статистики и дневной цели.
+enum StatUnit {
+  words('слова', 'слов'),
+  chars('символы', 'символов');
+
+  const StatUnit(this.title, this.genitive);
+  final String title;
+  final String genitive;
+}
+
 /// Пользовательская команда помощника.
 class CustomCommand {
   const CustomCommand(this.name, this.prompt);
@@ -31,9 +41,10 @@ class CustomCommand {
 }
 
 class AppSettings extends ChangeNotifier {
-  ThemeMode mode = ThemeMode.light;
+  ThemeMode mode = ThemeMode.system;
   int accentIndex = 0, paperIndex = 0, botIcon = 0, previewLines = 2;
-  int dailyGoal = 500;
+  int dailyGoal = 500, dailyCharGoal = 3000;
+  StatUnit statUnit = StatUnit.words;
   String font = 'serif', provider = 'gemini', customUrl = '';
   double fontSize = 17,
       lineHeight = 1.65,
@@ -77,6 +88,20 @@ class AppSettings extends ChangeNotifier {
   }
 
   bool get hasPin => pinHash.isNotEmpty;
+
+  /// Текущая дневная цель в выбранной единице.
+  int get goalValue => statUnit == StatUnit.words ? dailyGoal : dailyCharGoal;
+
+  String get unitGenitive => statUnit.genitive;
+
+  void setGoalValue(int value) {
+    final clean = value.clamp(0, 50000).toInt();
+    if (statUnit == StatUnit.words) {
+      dailyGoal = clean;
+    } else {
+      dailyCharGoal = clean;
+    }
+  }
 
   String get remindTime => '${remindHour.toString().padLeft(2, '0')}:'
       '${remindMinute.toString().padLeft(2, '0')}';
@@ -134,6 +159,8 @@ class AppSettings extends ChangeNotifier {
           'keys': keys,
           'models': models,
           'goal': dailyGoal,
+          'charGoal': dailyCharGoal,
+          'unit': statUnit.name,
           'botX': botX,
           'botY': botY,
           'onboarded': onboarded,
@@ -187,6 +214,14 @@ class AppSettings extends ChangeNotifier {
         amoled = _bool(j['amoled'], false);
         justify = _bool(j['justify'], false);
         dailyGoal = _clampInt(j['goal'], 0, 3000, 500);
+        dailyCharGoal = _clampInt(j['charGoal'], 0, 50000, 3000);
+        final unit = j['unit'];
+        statUnit = unit is String
+            ? StatUnit.values.firstWhere(
+                (u) => u.name == unit,
+                orElse: () => StatUnit.words,
+              )
+            : StatUnit.values[_clampInt(unit, 0, 1, 0)];
         botX = _dbl(j['botX'], -1);
         botY = _dbl(j['botY'], -1);
         onboarded = _bool(

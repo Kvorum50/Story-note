@@ -249,6 +249,9 @@ class _EditorScreenState extends State<EditorScreen> {
   bool _focus = false;
   final bool _showMentions = true;
   Timer? _snapshotTimer;
+  Timer? _sprintTick;
+  DateTime? _sprintEnd;
+  int _sprintBase = 0;
 
   @override
   void initState() {
@@ -268,6 +271,7 @@ class _EditorScreenState extends State<EditorScreen> {
   @override
   void dispose() {
     _snapshotTimer?.cancel();
+    _sprintTick?.cancel();
     c.removeListener(_onChanged);
     c.dispose();
     unawaited(store.snapshot(note, force: true));
@@ -285,12 +289,13 @@ class _EditorScreenState extends State<EditorScreen> {
     final changed = c.text != _prev;
     if (changed) {
       final delta = wordDelta(_prev, c.text);
+      final deltaChars = c.text.length - _prev.length;
       _undo.add(_prev);
       if (_undo.length > 200) _undo.removeAt(0);
       _redo.clear();
       _prev = c.text;
       note.text = c.text;
-      store.noteEdited(note, delta);
+      store.noteEdited(note, delta, deltaChars: deltaChars);
       _refreshMarks();
     }
     if (changed || c.focusMode) setState(() {});
@@ -299,8 +304,9 @@ class _EditorScreenState extends State<EditorScreen> {
   void _apply(String target) {
     _applying = true;
     final delta = wordDelta(_prev, target);
+    final deltaChars = target.length - _prev.length;
     note.text = target;
-    store.noteEdited(note, delta);
+    store.noteEdited(note, delta, deltaChars: deltaChars);
     _prev = target;
     c.value = TextEditingValue(
       text: target,
@@ -507,6 +513,135 @@ class _EditorScreenState extends State<EditorScreen> {
     );
   }
 
+  void _startSprint(int minutes) {
+    _sprintTick?.cancel();
+    _sprintBase = store.todayValue;
+    setState(() => _sprintEnd = DateTime.now().add(Duration(minutes: minutes)));
+    _sprintTick = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      if (_sprintEnd == null || DateTime.now().isAfter(_sprintEnd!)) {
+        final written = store.todayValue - _sprintBase;
+        _sprintTick?.cancel();
+        setState(() => _sprintEnd = null);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Спринт завершён: +$written ${settings.unitGenitive}',
+            ),
+          ),
+        );
+        return;
+      }
+      setState(() {});
+    });
+  }
+
+  Future<void> _pickSprint() async {
+    final minutes = await showDialog<int>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('Писательский спринт'),
+        children: [
+          for (final m in const [15, 25, 45])
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, m),
+              child: Row(
+                children: [
+                  const Icon(Icons.timer_outlined),
+                  const SizedBox(width: 12),
+                  Text('$m минут'),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+    if (minutes != null) _startSprint(minutes);
+  }
+
+  void _cancelSprint() {
+    _sprintTick?.cancel();
+    setState(() => _sprintEnd = null);
+  }
+
+  Widget _sprintBanner(ColorScheme cs) {
+    final end = _sprintEnd;
+    if (end == null) return const SizedBox.shrink();
+    final left = end.difference(DateTime.now());
+    final seconds = left.inSeconds.clamp(0, 99999);
+    final mm = (seconds ~/ 60).toString().padLeft(2, '0');
+    final ss = (seconds % 60).toString().padLeft(2, '0');
+    final written = store.todayValue - _sprintBase;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(14, 4, 14, 4),
+      padding: const EdgeInsets.fromLTRB(14, 8, 6, 8),
+      decoration: BoxDecoration(
+        color: cs.primaryContainer,
+        borderRadius: BorderRadius.circular(settings.radius),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.timer_outlined, size: 18, color: cs.onPrimaryContainer),
+          const SizedBox(width: 8),
+          Text(
+            '$mm:$ss',
+            style: TextStyle(
+              fontFeatures: const [FontFeature.tabularFigures()],
+              fontWeight: FontWeight.w800,
+              color: cs.onPrimaryContainer,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              '+$written ${settings.unitGenitive}',
+              style: TextStyle(
+                color: cs.onPrimaryContainer.withValues(alpha: 0.8),
+                fontSize: 12,
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Завершить спринт',
+            onPressed: _cancelSprint,
+            icon: Icon(Icons.close, size: 18, color: cs.onPrimaryContainer),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _pickStatus() async {
+    final value = await showDialog<NoteStatus>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('Стадия главы'),
+        children: [
+          for (final s in NoteStatus.values)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, s),
+              child: Row(
+                children: [
+                  Icon(
+                    s == note.status
+                        ? Icons.radio_button_checked
+                        : Icons.radio_button_unchecked,
+                    size: 20,
+                  ),
+                  const SizedBox(width: 10),
+                  Text(s.label),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+    if (value != null) {
+      await store.setStatus(note, value);
+      if (mounted) setState(() {});
+    }
+  }
+
   Future<void> _openProofread() async {
     await showModalBottomSheet<void>(
       context: context,
@@ -707,21 +842,18 @@ class _EditorScreenState extends State<EditorScreen> {
                 c.focusMode = true;
               },
             ),
-            IconButton(
-              tooltip: 'В избранное',
-              icon: Icon(note.favorite ? Icons.star : Icons.star_outline),
-              onPressed: () => _saveField(() => note.favorite = !note.favorite),
-            ),
-            IconButton(
-              tooltip: 'Закрепить',
-              icon: Icon(
-                note.pinned ? Icons.push_pin : Icons.push_pin_outlined,
-              ),
-              onPressed: () => _saveField(() => note.pinned = !note.pinned),
-            ),
             PopupMenuButton<String>(
               onSelected: (v) async {
                 switch (v) {
+                  case 'favorite':
+                    _saveField(() => note.favorite = !note.favorite);
+                    break;
+                  case 'pin':
+                    _saveField(() => note.pinned = !note.pinned);
+                    break;
+                  case 'sprint':
+                    await _pickSprint();
+                    break;
                   case 'versions':
                     await _openVersions();
                     break;
@@ -747,6 +879,21 @@ class _EditorScreenState extends State<EditorScreen> {
                 }
               },
               itemBuilder: (_) => [
+                CheckedPopupMenuItem(
+                  value: 'favorite',
+                  checked: note.favorite,
+                  child: const Text('В избранное'),
+                ),
+                CheckedPopupMenuItem(
+                  value: 'pin',
+                  checked: note.pinned,
+                  child: const Text('Закрепить'),
+                ),
+                const PopupMenuDivider(),
+                const PopupMenuItem(
+                  value: 'sprint',
+                  child: Text('Спринт-таймер'),
+                ),
                 const PopupMenuItem(
                   value: 'versions',
                   child: Text('История версий'),
@@ -779,28 +926,40 @@ class _EditorScreenState extends State<EditorScreen> {
         body: SafeArea(
           child: Column(
             children: [
+              if (!_preview) _sprintBanner(Theme.of(context).colorScheme),
               if (!_preview)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
-                  child: Row(
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       ActionChip(
                         avatar: const Icon(Icons.event, size: 18),
                         label: Text(fmtDate(note.createdAt)),
                         onPressed: pickDate,
                       ),
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: ActionChip(
-                          avatar: const Icon(Icons.sell_outlined, size: 18),
-                          label: Text(
-                            note.tags.isEmpty
-                                ? 'Добавить теги'
-                                : '${note.tags.take(2).join(', ')}${note.tags.length > 2 ? ' +${note.tags.length - 2}' : ''}',
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          onPressed: pickTags,
+                      ActionChip(
+                        avatar: Icon(
+                          Icons.circle_outlined,
+                          size: 18,
+                          color: note.status == NoteStatus.done
+                              ? Colors.green
+                              : null,
                         ),
+                        label: Text(note.status.label),
+                        onPressed: _pickStatus,
+                      ),
+                      ActionChip(
+                        avatar: const Icon(Icons.sell_outlined, size: 18),
+                        label: Text(
+                          note.tags.isEmpty
+                              ? 'Добавить теги'
+                              : '${note.tags.take(2).join(', ')}${note.tags.length > 2 ? ' +${note.tags.length - 2}' : ''}',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        onPressed: pickTags,
                       ),
                     ],
                   ),
@@ -876,8 +1035,8 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   Widget _footer(ColorScheme cs) {
-    final goal = settings.dailyGoal;
-    final today = store.wordsToday;
+    final goal = settings.goalValue;
+    final today = store.todayValue;
     final progress =
         goal <= 0 ? 0.0 : (today / goal).clamp(0.0, 1.0).toDouble();
     return Container(
@@ -903,7 +1062,7 @@ class _EditorScreenState extends State<EditorScreen> {
                 const Spacer(),
                 if (goal > 0)
                   Text(
-                    'Сегодня: $today / $goal',
+                    'Сегодня: $today / $goal ${settings.unitGenitive}',
                     style: TextStyle(
                       fontSize: 12,
                       color: cs.onSurfaceVariant,

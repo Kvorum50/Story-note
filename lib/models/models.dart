@@ -2,6 +2,25 @@ import 'dart:convert';
 
 import '../utils/text.dart';
 
+/// Стадия главы/сцены на доске произведения.
+enum NoteStatus {
+  idea('Идея'),
+  draft('Черновик'),
+  revise('Правка'),
+  done('Готово');
+
+  const NoteStatus(this.label);
+  final String label;
+
+  static NoteStatus parse(Object? value) {
+    final raw = '$value';
+    for (final s in NoteStatus.values) {
+      if (s.name == raw) return s;
+    }
+    return NoteStatus.draft;
+  }
+}
+
 /// Одна заметка. В проекте заметка = глава/сцена.
 class Note {
   Note({
@@ -14,6 +33,7 @@ class Note {
     this.pinned = false,
     this.favorite = false,
     this.deletedAt,
+    this.status = NoteStatus.draft,
     List<String>? tags,
   })  : updatedAt = updatedAt ?? createdAt,
         tags = tags ?? <String>[];
@@ -27,6 +47,7 @@ class Note {
   bool pinned;
   bool favorite;
   DateTime? deletedAt;
+  NoteStatus status;
   List<String> tags;
 
   int get words => countWords(text);
@@ -56,6 +77,7 @@ class Note {
         pinned: pinned,
         favorite: favorite,
         deletedAt: deletedAt,
+        status: status,
         tags: List<String>.from(tags),
       );
 
@@ -69,6 +91,7 @@ class Note {
         'pinned': pinned ? 1 : 0,
         'favorite': favorite ? 1 : 0,
         'deleted': deletedAt?.toIso8601String(),
+        'status': status.name,
         'tags': jsonEncode(tags),
       };
 
@@ -82,6 +105,7 @@ class Note {
         pinned: (m['pinned'] as num? ?? 0) != 0,
         favorite: (m['favorite'] as num? ?? 0) != 0,
         deletedAt: _date(m['deleted']),
+        status: NoteStatus.parse(m['status']),
         tags: _tags(m['tags']),
       );
 
@@ -95,6 +119,7 @@ class Note {
         'pinned': pinned,
         'favorite': favorite,
         'deleted': deletedAt?.toIso8601String(),
+        'status': status.name,
         'tags': tags,
       };
 
@@ -111,6 +136,7 @@ class Note {
       pinned: j['pinned'] == true,
       favorite: j['fav'] == true || j['favorite'] == true,
       deletedAt: _date(j['deleted'] ?? j['deletedAt']),
+      status: NoteStatus.parse(j['status']),
       tags: _tags(rawTags),
     );
   }
@@ -156,12 +182,14 @@ class NoteVersion {
     required this.noteId,
     required this.text,
     required this.createdAt,
+    this.name = '',
   });
 
   final int? id;
   final String noteId;
   final String text;
   final DateTime createdAt;
+  final String name;
 
   int get words => countWords(text);
 
@@ -175,13 +203,25 @@ class NoteVersion {
         'noteId': noteId,
         'text': text,
         'created': createdAt.toIso8601String(),
+        'name': name,
       };
+
+  String get label => name.trim().isEmpty ? title : name.trim();
+
+  NoteVersion copyWith({String? name}) => NoteVersion(
+        id: id,
+        noteId: noteId,
+        text: text,
+        createdAt: createdAt,
+        name: name ?? this.name,
+      );
 
   factory NoteVersion.fromMap(Map<String, Object?> m) => NoteVersion(
         id: (m['id'] as num?)?.toInt(),
         noteId: '${m['noteId']}',
         text: (m['text'] ?? '') as String,
         createdAt: _date(m['created']) ?? DateTime.now(),
+        name: '${m['name'] ?? ''}',
       );
 
   Map<String, dynamic> toJson() => {
@@ -189,6 +229,7 @@ class NoteVersion {
         'noteId': noteId,
         'text': text,
         'created': createdAt.toIso8601String(),
+        'name': name,
       };
 
   factory NoteVersion.fromJson(Map<String, dynamic> j) => NoteVersion(
@@ -196,6 +237,7 @@ class NoteVersion {
         noteId: '${j['noteId']}',
         text: (j['text'] ?? '') as String,
         createdAt: _date(j['created']) ?? DateTime.now(),
+        name: '${j['name'] ?? ''}',
       );
 }
 

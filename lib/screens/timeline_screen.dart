@@ -28,6 +28,7 @@ class TimelineScreen extends StatelessWidget {
         return Scaffold(
           appBar: AppBar(title: const Text('Хронология')),
           floatingActionButton: FloatingActionButton.extended(
+            heroTag: 'fab-timeline',
             onPressed: () =>
                 showEntityEditor(context, initialType: Entity.event),
             icon: const Icon(Icons.add),

@@ -10,6 +10,7 @@ import 'package:story_notes/models/models.dart';
 import 'package:story_notes/screens/editor_screen.dart';
 import 'package:story_notes/state/settings.dart';
 import 'package:story_notes/state/store.dart';
+import 'package:story_notes/widgets/note_tile.dart';
 
 /// Дымовой тест интерфейса: приложение собирается, показывает список,
 /// открывает редактор и не падает на реальных виджетах.
@@ -54,7 +55,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     expect(find.text('Заметки'), findsWidgets);
-    expect(find.text('Тестовая глава'), findsOneWidget);
+    expect(find.text('Тестовая глава'), findsWidgets);
 
     await tester.pumpWidget(const SizedBox());
   });
@@ -100,7 +101,7 @@ void main() {
     await tester.pumpWidget(const StoryNotesApp(splash: false));
     await tester.pump(const Duration(milliseconds: 300));
 
-    await tester.longPress(find.text('Тестовая глава').first);
+    await tester.longPress(find.byType(NoteTile).first);
     await tester.pump();
 
     expect(find.text('Выбрано: 1'), findsOneWidget);

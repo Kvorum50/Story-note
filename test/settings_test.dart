@@ -19,6 +19,28 @@ void main() {
       expect(s.hasPin, isFalse);
       expect(s.provider, 'gemini');
       expect(s.font, 'serif');
+      expect(s.mode, ThemeMode.system);
+      expect(s.statUnit, StatUnit.words);
+      expect(s.goalValue, 500);
+    });
+
+    test('единица статистики и отдельные цели сохраняются', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final s = AppSettings();
+      await s.load();
+
+      s.statUnit = StatUnit.chars;
+      s.setGoalValue(3200);
+      await s.save();
+      expect(s.dailyCharGoal, 3200);
+      expect(s.dailyGoal, 500);
+      expect(s.goalValue, 3200);
+      expect(s.unitGenitive, 'символов');
+
+      final again = AppSettings();
+      await again.load();
+      expect(again.statUnit, StatUnit.chars);
+      expect(again.goalValue, 3200);
     });
 
     test('старые настройки не запускают онбординг повторно', () async {

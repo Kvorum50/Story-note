@@ -9,7 +9,8 @@ class StatsScreen extends StatelessWidget {
   const StatsScreen({super.key});
 
   Future<void> _editGoal(BuildContext context) async {
-    final ctl = TextEditingController(text: '${settings.dailyGoal}');
+    final chars = settings.statUnit == StatUnit.chars;
+    final ctl = TextEditingController(text: '${settings.goalValue}');
     final value = await showDialog<int>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -18,9 +19,11 @@ class StatsScreen extends StatelessWidget {
           controller: ctl,
           keyboardType: TextInputType.number,
           autofocus: true,
-          decoration: const InputDecoration(
-            labelText: 'Слов в день',
-            helperText: 'Например, 500 или 1667 для NaNoWriMo',
+          decoration: InputDecoration(
+            labelText: chars ? 'Символов в день' : 'Слов в день',
+            helperText: chars
+                ? 'Например, 3000 или 5000 символов'
+                : 'Например, 500 или 1667 для NaNoWriMo',
           ),
         ),
         actions: [
@@ -37,7 +40,7 @@ class StatsScreen extends StatelessWidget {
     );
     ctl.dispose();
     if (value != null) {
-      settings.change(() => settings.dailyGoal = value.clamp(0, 3000).toInt());
+      settings.change(() => settings.setGoalValue(value));
     }
   }
 
@@ -47,8 +50,10 @@ class StatsScreen extends StatelessWidget {
     return ListenableBuilder(
       listenable: Listenable.merge([store, settings]),
       builder: (context, _) {
-        final goal = settings.dailyGoal;
-        final today = store.wordsToday;
+        final unit = settings.statUnit;
+        final chars = unit == StatUnit.chars;
+        final goal = settings.goalValue;
+        final today = store.todayValue;
         final progress =
             goal <= 0 ? 0.0 : (today / goal).clamp(0.0, 1.0).toDouble();
         final now = DateTime.now();
@@ -56,14 +61,36 @@ class StatsScreen extends StatelessWidget {
           for (var i = 6; i >= 0; i--)
             DateTime(now.year, now.month, now.day - i),
         ];
-        final values = [for (final d in days) store.stats[dayKey(d)] ?? 0];
+        final source = chars ? store.charStats : store.stats;
+        final values = [for (final d in days) source[dayKey(d)] ?? 0];
         final maxValue = values.fold<int>(1, (m, v) => v > m ? v : m);
+        final total = store.totalValue;
+        final week = store.weekValue;
 
         return Scaffold(
           appBar: AppBar(title: const Text('Статистика письма')),
           body: ListView(
             padding: const EdgeInsets.fromLTRB(18, 8, 18, 40),
             children: [
+              SegmentedButton<StatUnit>(
+                segments: const [
+                  ButtonSegment(
+                    value: StatUnit.words,
+                    icon: Icon(Icons.text_fields),
+                    label: Text('Слова'),
+                  ),
+                  ButtonSegment(
+                    value: StatUnit.chars,
+                    icon: Icon(Icons.tag),
+                    label: Text('Символы'),
+                  ),
+                ],
+                selected: {unit},
+                onSelectionChanged: (set) => settings.change(
+                  () => settings.statUnit = set.first,
+                ),
+              ),
+              const SizedBox(height: 14),
               Container(
                 padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
@@ -82,7 +109,8 @@ class StatsScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '$today ${goal > 0 ? '/ $goal' : ''} слов',
+                      '$today ${goal > 0 ? '/ $goal' : ''} '
+                      '${unit.genitive}',
                       style: writing(
                         30,
                         weight: FontWeight.w800,
@@ -102,7 +130,7 @@ class StatsScreen extends StatelessWidget {
                       Text(
                         progress >= 1
                             ? 'Цель выполнена. Отличная работа!'
-                            : 'Осталось ${goal - today} слов',
+                            : 'Осталось ${goal - today} ${unit.genitive}',
                         style: TextStyle(color: cs.onPrimaryContainer),
                       ),
                     ],
@@ -120,9 +148,9 @@ class StatsScreen extends StatelessWidget {
                 spacing: 12,
                 runSpacing: 12,
                 children: [
-                  _stat('За неделю', '${store.weekWords}', 'слов', cs),
+                  _stat('За неделю', '$week', unit.genitive, cs),
                   _stat('Серия', '${store.streak}', 'дней подряд', cs),
-                  _stat('Всего', '${store.totalWords}', 'слов в заметках', cs),
+                  _stat('Всего', '$total', '${unit.genitive} в заметках', cs),
                   _stat(
                     'Чтение',
                     '${(store.totalWords / 200).ceil()}',
@@ -218,8 +246,13 @@ class StatsScreen extends StatelessWidget {
               ),
               const SizedBox(height: 20),
               Text(
-                'Статистика считается по словам, которые вы добавляете в заметки. '
-                'Удалённые слова вычитаются, поэтому счётчик показывает чистый прирост за день.',
+                chars
+                    ? 'Статистика считается по символам, которые вы добавляете '
+                        'в заметки. Удалённые символы вычитаются, поэтому '
+                        'счётчик показывает чистый прирост за день.'
+                    : 'Статистика считается по словам, которые вы добавляете '
+                        'в заметки. Удалённые слова вычитаются, поэтому '
+                        'счётчик показывает чистый прирост за день.',
                 style: TextStyle(color: cs.onSurfaceVariant, height: 1.4),
               ),
             ],

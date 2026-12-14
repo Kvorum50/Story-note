@@ -65,6 +65,7 @@ class _EntitiesScreenState extends State<EntitiesScreen> {
             ],
           ),
           floatingActionButton: FloatingActionButton.extended(
+            heroTag: 'fab-entities',
             onPressed: () => showEntityEditor(context),
             icon: const Icon(Icons.add),
             label: const Text('Новая карточка'),

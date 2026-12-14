@@ -1,7 +1,7 @@
-﻿name: story_notes
+name: story_notes
 description: Заметки для писателей с ИИ-помощником
 publish_to: 'none'
-version: 2.1.0+4
+version: 2.2.0+5
 
 environment:
   sdk: '>=3.6.0 <4.0.0'
@@ -20,12 +20,27 @@ dependencies:
   file_picker: ^10.3.10
   crypto: ^3.0.5
   archive: ^3.6.1
+  pdf: ^3.12.0
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^4.0.0
   sqflite_common_ffi: ^2.3.4
+  flutter_launcher_icons: ^0.14.3
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/icon/
+    - assets/fonts/Roboto-Regular.ttf
+    - assets/fonts/Roboto-Bold.ttf
+
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: assets/icon/app_icon.png
+  adaptive_icon_background: "#150D24"
+  adaptive_icon_foreground: assets/icon/app_icon.png
+  min_sdk_android: 23
+  remove_alpha_ios: true

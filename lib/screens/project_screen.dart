@@ -4,11 +4,14 @@ import '../models/models.dart';
 import '../state/settings.dart';
 import '../state/store.dart';
 import '../theme.dart';
+import '../utils/docx.dart';
 import '../utils/epub.dart';
 import '../utils/export.dart';
 import '../utils/nav.dart';
+import '../utils/pdf_export.dart';
 import '../utils/text.dart';
 import '../widgets/template_sheet.dart';
+import 'chapter_board.dart';
 import 'editor_screen.dart';
 
 class ProjectScreen extends StatelessWidget {
@@ -172,6 +175,69 @@ class ProjectScreen extends StatelessWidget {
     }
   }
 
+  /// Собирает главы произведения в DOCX.
+  Future<void> _exportDocx(BuildContext context) async {
+    final chapters = store.notesForProject(project.id);
+    if (chapters.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('В произведении пока нет глав.')),
+      );
+      return;
+    }
+    try {
+      final bytes = buildDocx(
+        title: project.name,
+        chapters: [
+          for (final n in chapters)
+            DocxChapter(title: n.title, body: _chapterBody(n)),
+        ],
+      );
+      await shareBytesFile(
+        filename: '${safeFileName(project.name)}.docx',
+        bytes: bytes,
+        mime: 'application/vnd.openxmlformats-officedocument.'
+            'wordprocessingml.document',
+        subject: project.name,
+      );
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось собрать DOCX: $e')),
+      );
+    }
+  }
+
+  /// Собирает главы произведения в PDF с кириллицей.
+  Future<void> _exportPdf(BuildContext context) async {
+    final chapters = store.notesForProject(project.id);
+    if (chapters.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('В произведении пока нет глав.')),
+      );
+      return;
+    }
+    try {
+      final bytes = await buildPdf(
+        title: project.name,
+        chapters: [
+          for (final n in chapters)
+            PdfChapter(title: n.title, body: _chapterBody(n)),
+        ],
+      );
+      await shareBytesFile(
+        filename: '${safeFileName(project.name)}.pdf',
+        bytes: bytes,
+        mime: 'application/pdf',
+        subject: project.name,
+      );
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось собрать PDF: $e')),
+      );
+    }
+  }
+
   /// Убирает первую строку, если она дублирует название главы.
   String _chapterBody(Note n) {
     final lines = n.text.split('\n');
@@ -188,7 +254,7 @@ class ProjectScreen extends StatelessWidget {
       builder: (context, _) {
         final p = store.projectById(project.id) ?? project;
         final chapters = store.notesForProject(p.id);
-        final words = store.wordsOfProject(p.id);
+        final words = store.valueOfProject(p.id);
         final progress =
             p.goal <= 0 ? 0.0 : (words / p.goal).clamp(0.0, 1.0).toDouble();
         final cs = Theme.of(context).colorScheme;
@@ -220,7 +286,8 @@ class ProjectScreen extends StatelessWidget {
                       children: [
                         Expanded(
                           child: Text(
-                            '$words слов · ${chapters.length} глав',
+                            '$words ${settings.unitGenitive} · '
+                            '${chapters.length} глав',
                             style: writing(17, weight: FontWeight.w700),
                           ),
                         ),
@@ -268,13 +335,32 @@ class ProjectScreen extends StatelessWidget {
           appBar: AppBar(
             title: Text(p.name),
             actions: [
+              IconButton(
+                tooltip: 'Доска глав',
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => ChapterBoard(project: p),
+                  ),
+                ),
+                icon: const Icon(Icons.view_kanban_outlined),
+              ),
               PopupMenuButton<String>(
                 tooltip: 'Экспорт',
                 onSelected: (v) {
-                  if (v == 'epub') _exportEpub(context);
+                  switch (v) {
+                    case 'epub':
+                      _exportEpub(context);
+                    case 'docx':
+                      _exportDocx(context);
+                    case 'pdf':
+                      _exportPdf(context);
+                  }
                 },
                 itemBuilder: (_) => const [
                   PopupMenuItem(value: 'epub', child: Text('Собрать EPUB')),
+                  PopupMenuItem(value: 'docx', child: Text('Собрать DOCX')),
+                  PopupMenuItem(value: 'pdf', child: Text('Собрать PDF')),
                 ],
               ),
               IconButton(
@@ -290,6 +376,7 @@ class ProjectScreen extends StatelessWidget {
             ],
           ),
           floatingActionButton: FloatingActionButton.extended(
+            heroTag: 'fab-project',
             onPressed: () => _addChapter(context),
             icon: const Icon(Icons.add),
             label: const Text('Новая глава'),

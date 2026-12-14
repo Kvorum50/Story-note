@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../design.dart';
 import '../models/models.dart';
 import '../state/settings.dart';
 import '../theme.dart';
@@ -26,7 +27,9 @@ class NoteTile extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final small = TextStyle(fontSize: 12, color: cs.onSurfaceVariant);
     final firstTag = note.tags.isEmpty ? null : note.tags.first;
-    final tc = firstTag == null ? cs.primary : tagColor(firstTag);
+    final tc = firstTag == null
+        ? cs.primary
+        : tagColor(firstTag, Theme.of(context).brightness);
     final title = Text(
       note.title,
       maxLines: 1,
@@ -73,14 +76,17 @@ class NoteTile extends StatelessWidget {
                     vertical: 2,
                   ),
                   decoration: BoxDecoration(
-                    color: tagColor(t).withValues(alpha: 0.15),
+                    color: tagColor(
+                      t,
+                      Theme.of(context).brightness,
+                    ).withValues(alpha: 0.16),
                     borderRadius: BorderRadius.circular(settings.radius),
                   ),
                   child: Text(
                     t,
                     style: TextStyle(
                       fontSize: 12,
-                      color: tagColor(t),
+                      color: tagColor(t, Theme.of(context).brightness),
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -88,14 +94,31 @@ class NoteTile extends StatelessWidget {
             ],
           );
 
+    final metric = settings.statUnit == StatUnit.words
+        ? '${fmtCompact(note.words)} сл.'
+        : '${fmtCompact(note.chars)} зн.';
     final footer = Padding(
       padding: const EdgeInsets.only(top: 10),
       child: Row(
         children: [
           Flexible(child: tags),
           const SizedBox(width: 10),
-          if (note.pinned) Icon(Icons.push_pin, size: 14, color: cs.outline),
-          if (note.favorite) Icon(Icons.star, size: 14, color: cs.outline),
+          Text(
+            '$metric · ${relativeTime(note.updatedAt)}',
+            style: small,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          if (note.pinned)
+            Padding(
+              padding: const EdgeInsets.only(left: 6),
+              child: Icon(Icons.push_pin, size: 14, color: cs.primary),
+            ),
+          if (note.favorite)
+            Padding(
+              padding: const EdgeInsets.only(left: 4),
+              child: Icon(Icons.star, size: 14, color: cs.tertiary),
+            ),
           if (settings.cards) ...[
             const Spacer(),
             Text(fmtDate(note.createdAt), style: small),

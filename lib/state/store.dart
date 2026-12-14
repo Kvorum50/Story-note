@@ -21,6 +21,7 @@ class Store extends ChangeNotifier {
   List<Entity> entities = [];
   List<Relation> relations = [];
   Map<String, int> stats = {};
+  Map<String, int> charStats = {};
 
   bool loaded = false;
 
@@ -35,6 +36,7 @@ class Store extends ChangeNotifier {
     entities = await db.entities();
     relations = await db.relations();
     stats = await db.stats();
+    charStats = await db.charStats();
 
     final pr = await SharedPreferences.getInstance();
     final ready = pr.getBool('db_ready') ?? false;
@@ -199,9 +201,54 @@ class Store extends ChangeNotifier {
   int wordsOfProject(String projectId) =>
       notesForProject(projectId).fold(0, (sum, n) => sum + n.words);
 
+  int charsOfProject(String projectId) =>
+      notesForProject(projectId).fold(0, (sum, n) => sum + n.chars);
+
+  int valueOfProject(String projectId) =>
+      notesForProject(projectId).fold(0, (sum, n) => sum + valueOf(n));
+
   int get totalWords => active.fold(0, (sum, n) => sum + n.words);
 
+  int get totalChars => active.fold(0, (sum, n) => sum + n.chars);
+
   int get wordsToday => stats[todayKey()] ?? 0;
+
+  int get charsToday => charStats[todayKey()] ?? 0;
+
+  /// Значение заметки в выбранной единице.
+  int valueOf(Note n) =>
+      settings.statUnit == StatUnit.words ? n.words : n.chars;
+
+  /// Сегодняшний прогресс в выбранной единице.
+  int get todayValue =>
+      settings.statUnit == StatUnit.words ? wordsToday : charsToday;
+
+  int get totalValue =>
+      settings.statUnit == StatUnit.words ? totalWords : totalChars;
+
+  int get weekValue {
+    final map = settings.statUnit == StatUnit.words ? stats : charStats;
+    final now = DateTime.now();
+    var sum = 0;
+    for (var i = 0; i < 7; i++) {
+      final d = DateTime(now.year, now.month, now.day - i);
+      sum += map[dayKey(d)] ?? 0;
+    }
+    return sum;
+  }
+
+  /// Последняя изменённая заметка — для карточки «Продолжить».
+  Note? get lastEdited {
+    final list = active.where((n) => n.text.trim().isNotEmpty).toList();
+    if (list.isEmpty) return null;
+    list.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    return list.first;
+  }
+
+  Future<void> setStatus(Note n, NoteStatus status) async {
+    n.status = status;
+    await saveNote(n);
+  }
 
   int get weekWords {
     final now = DateTime.now();
@@ -322,11 +369,12 @@ class Store extends ChangeNotifier {
   }
 
   /// Вызывается редактором на каждое изменение текста.
-  void noteEdited(Note n, int delta) {
+  void noteEdited(Note n, int delta, {int deltaChars = 0}) {
     n.updatedAt = DateTime.now();
-    if (delta != 0) {
+    if (delta != 0 || deltaChars != 0) {
       final key = todayKey();
       stats[key] = math.max(0, (stats[key] ?? 0) + delta);
+      charStats[key] = math.max(0, (charStats[key] ?? 0) + deltaChars);
       _statDirty.add(key);
     }
     _dirty[n.id] = n;
@@ -344,7 +392,11 @@ class Store extends ChangeNotifier {
       await db.putNote(n);
     }
     for (final day in statDays) {
-      await db.setWords(day, stats[day] ?? 0);
+      await db.setStats(
+        day,
+        words: stats[day] ?? 0,
+        chars: charStats[day] ?? 0,
+      );
     }
     notifyListeners();
   }
@@ -354,23 +406,33 @@ class Store extends ChangeNotifier {
     await _flush();
   }
 
-  Future<void> snapshot(Note n, {bool force = false}) async {
+  Future<void> snapshot(Note n, {bool force = false, String name = ''}) async {
     try {
       final last = await db.lastVersion(n.id);
-      if (last != null && last.text == n.text) return;
+      if (last != null && last.text == n.text && name.isEmpty) return;
       if (!force &&
           last != null &&
           DateTime.now().difference(last.createdAt).inMinutes < 5) {
         return;
       }
       await db.insertVersion(
-        NoteVersion(noteId: n.id, text: n.text, createdAt: DateTime.now()),
+        NoteVersion(
+          noteId: n.id,
+          text: n.text,
+          createdAt: DateTime.now(),
+          name: name,
+        ),
       );
       await db.trimVersions(n.id, 50);
     } catch (_) {}
   }
 
   Future<List<NoteVersion>> versionsOf(String noteId) => db.versions(noteId);
+
+  Future<void> nameVersion(NoteVersion v, String name) async {
+    if (v.id == null) return;
+    await db.renameVersion(v.id!, name);
+  }
 
   Future<void> renameNoteFromVersion(Note n, NoteVersion v) async {
     n.text = v.text;
@@ -483,6 +545,7 @@ class Store extends ChangeNotifier {
       'entities': entities.map((e) => e.toJson()).toList(),
       'relations': relations.map((e) => e.toJson()).toList(),
       'stats': stats,
+      'charStats': charStats,
       'versions': versions.map((e) => e.toJson()).toList(),
     };
   }
@@ -542,6 +605,7 @@ class Store extends ChangeNotifier {
       relations.add(saved);
     }
 
+    final touchedStats = <String>{};
     final st = map['stats'];
     if (st is Map) {
       for (final entry in st.entries) {
@@ -551,9 +615,29 @@ class Store extends ChangeNotifier {
         final v = value.toInt();
         if (v > (stats[key] ?? 0)) {
           stats[key] = v;
-          await db.setWords(key, v);
+          touchedStats.add(key);
         }
       }
+    }
+    final cst = map['charStats'];
+    if (cst is Map) {
+      for (final entry in cst.entries) {
+        final key = '${entry.key}';
+        final value = entry.value;
+        if (value is! num) continue;
+        final v = value.toInt();
+        if (v > (charStats[key] ?? 0)) {
+          charStats[key] = v;
+          touchedStats.add(key);
+        }
+      }
+    }
+    for (final key in touchedStats) {
+      await db.setStats(
+        key,
+        words: stats[key] ?? 0,
+        chars: charStats[key] ?? 0,
+      );
     }
 
     final verList = map['versions'] as List? ?? const [];

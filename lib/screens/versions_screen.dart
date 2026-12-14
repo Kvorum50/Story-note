@@ -29,7 +29,65 @@ class _VersionsScreenState extends State<VersionsScreen> {
   }
 
   Future<void> _snapshotNow() async {
-    await store.snapshot(widget.note, force: true);
+    final ctl = TextEditingController();
+    final name = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Сохранить версию'),
+        content: TextField(
+          controller: ctl,
+          autofocus: true,
+          decoration: const InputDecoration(
+            labelText: 'Название версии',
+            helperText: 'Например, «До правки финала». Можно оставить пустым.',
+          ),
+          onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, ctl.text.trim()),
+            child: const Text('Сохранить'),
+          ),
+        ],
+      ),
+    );
+    ctl.dispose();
+    if (name == null) return;
+    await store.snapshot(widget.note, force: true, name: name);
+    await _reload();
+  }
+
+  Future<void> _rename(NoteVersion v) async {
+    final ctl = TextEditingController(text: v.name);
+    final name = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Название версии'),
+        content: TextField(
+          controller: ctl,
+          autofocus: true,
+          decoration: const InputDecoration(labelText: 'Название'),
+          onSubmitted: (value) => Navigator.pop(ctx, value.trim()),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, ctl.text.trim()),
+            child: const Text('Сохранить'),
+          ),
+        ],
+      ),
+    );
+    ctl.dispose();
+    if (name == null) return;
+    await store.nameVersion(v, name);
     await _reload();
   }
 
@@ -169,7 +227,7 @@ class _VersionsScreenState extends State<VersionsScreen> {
           ),
           IconButton(
             tooltip: 'Сохранить версию сейчас',
-            onPressed: _snapshotNow,
+            onPressed: list == null ? null : _snapshotNow,
             icon: const Icon(Icons.camera_alt_outlined),
           ),
         ],
@@ -196,16 +254,20 @@ class _VersionsScreenState extends State<VersionsScreen> {
                     final v = list[i];
                     return ListTile(
                       title: Text(
-                        v.title,
+                        v.label,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontWeight: FontWeight.w600),
                       ),
                       subtitle: Text(
-                        '${fmtDateTime(v.createdAt)} · ${v.words} слов',
+                        '${fmtDateTime(v.createdAt)} · ${v.words} слов'
+                        '${v.name.trim().isEmpty ? '' : ' · ${v.title}'}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                       trailing: const Icon(Icons.restore),
                       onTap: () => _preview(v),
+                      onLongPress: () => _rename(v),
                     );
                   },
                 ),
