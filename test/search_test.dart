@@ -9,6 +9,7 @@ import 'package:story_notes/models/models.dart';
 import 'package:story_notes/screens/editor_screen.dart';
 import 'package:story_notes/state/settings.dart';
 import 'package:story_notes/state/store.dart';
+import 'package:story_notes/storage/db.dart';
 import 'package:story_notes/widgets/note_tile.dart';
 
 /// Поиск: подсветка совпадений в карточке и переход к первому совпадению
@@ -24,7 +25,7 @@ void main() {
     await store.db.close();
     final path = p.join(
       await databaseFactory.getDatabasesPath(),
-      'storynotes.db',
+      'search_test.db',
     );
     await databaseFactory.deleteDatabase(path);
     SharedPreferences.setMockInitialValues(<String, Object>{
@@ -34,6 +35,7 @@ void main() {
       }),
       'db_ready': true,
     });
+    store = Store(AppDb(fileName: 'search_test.db'));
     await settings.load();
     await store.load();
     note = Note(
