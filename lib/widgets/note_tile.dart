@@ -13,6 +13,7 @@ class NoteTile extends StatelessWidget {
     required this.onTap,
     this.onLongPress,
     this.selected,
+    this.query = '',
   });
 
   final Note note;
@@ -22,6 +23,54 @@ class NoteTile extends StatelessWidget {
   /// null — обычный режим; true/false — режим множественного выбора.
   final bool? selected;
 
+  /// Строка поиска: совпадения подсвечиваются красным.
+  final String query;
+
+  static Widget _marked(
+    String text,
+    String query,
+    TextStyle style, {
+    int? maxLines,
+  }) {
+    final needle = query.trim().toLowerCase();
+    if (needle.isEmpty) {
+      return Text(
+        text,
+        style: style,
+        maxLines: maxLines,
+        overflow: maxLines == null ? null : TextOverflow.ellipsis,
+      );
+    }
+    final haystack = text.toLowerCase();
+    final spans = <TextSpan>[];
+    var start = 0;
+    while (true) {
+      final at = haystack.indexOf(needle, start);
+      if (at < 0) {
+        if (start < text.length) {
+          spans.add(TextSpan(text: text.substring(start)));
+        }
+        break;
+      }
+      if (at > start) spans.add(TextSpan(text: text.substring(start, at)));
+      spans.add(
+        TextSpan(
+          text: text.substring(at, at + needle.length),
+          style: const TextStyle(
+            color: Color(0xFFE53935),
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      );
+      start = at + needle.length;
+    }
+    return Text.rich(
+      TextSpan(style: style, children: spans),
+      maxLines: maxLines,
+      overflow: maxLines == null ? null : TextOverflow.ellipsis,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -30,11 +79,11 @@ class NoteTile extends StatelessWidget {
     final tc = firstTag == null
         ? cs.primary
         : tagColor(firstTag, Theme.of(context).brightness);
-    final title = Text(
+    final title = _marked(
       note.title,
+      query,
+      writing(19, weight: FontWeight.w700),
       maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: writing(19, weight: FontWeight.w700),
     );
     final titleRow = Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -55,11 +104,11 @@ class NoteTile extends StatelessWidget {
         ? const SizedBox.shrink()
         : Padding(
             padding: const EdgeInsets.only(top: 4),
-            child: Text(
+            child: _marked(
               note.preview,
+              query,
+              TextStyle(color: cs.onSurfaceVariant, height: 1.4),
               maxLines: settings.previewLines,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: cs.onSurfaceVariant, height: 1.4),
             ),
           );
 

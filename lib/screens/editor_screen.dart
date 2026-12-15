@@ -230,8 +230,17 @@ class StoryController extends TextEditingController {
 }
 
 class EditorScreen extends StatefulWidget {
-  const EditorScreen({super.key, required this.note});
+  const EditorScreen({
+    super.key,
+    required this.note,
+    this.initialQuery = '',
+  });
+
   final Note note;
+
+  /// Строка поиска, из-за которой открыли заметку: редактор прокрутит
+  /// и выделит первое совпадение.
+  final String initialQuery;
 
   @override
   State<EditorScreen> createState() => _EditorScreenState();
@@ -248,6 +257,7 @@ class _EditorScreenState extends State<EditorScreen> {
   bool _preview = false;
   bool _focus = false;
   final bool _showMentions = true;
+  final FocusNode _focusNode = FocusNode();
   Timer? _snapshotTimer;
   Timer? _sprintTick;
   DateTime? _sprintEnd;
@@ -266,12 +276,26 @@ class _EditorScreenState extends State<EditorScreen> {
       const Duration(minutes: 5),
       (_) => store.snapshot(note),
     );
+    if (widget.initialQuery.trim().isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final needle = widget.initialQuery.trim().toLowerCase();
+        final at = c.text.toLowerCase().indexOf(needle);
+        if (at < 0) return;
+        c.selection = TextSelection(
+          baseOffset: at,
+          extentOffset: at + needle.length,
+        );
+        _focusNode.requestFocus();
+      });
+    }
   }
 
   @override
   void dispose() {
     _snapshotTimer?.cancel();
     _sprintTick?.cancel();
+    _focusNode.dispose();
     c.removeListener(_onChanged);
     c.dispose();
     unawaited(store.snapshot(note, force: true));
@@ -772,6 +796,7 @@ class _EditorScreenState extends State<EditorScreen> {
                   padding: EdgeInsets.symmetric(horizontal: settings.margin),
                   child: TextField(
                     controller: c,
+                    focusNode: _focusNode,
                     textAlign:
                         settings.justify ? TextAlign.justify : TextAlign.start,
                     autofocus: note.text.isEmpty,

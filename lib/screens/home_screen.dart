@@ -114,8 +114,11 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Future<void> open(Note n) async {
-    await Navigator.push(context, noteRoute(EditorScreen(note: n)));
+  Future<void> open(Note n, {String search = ''}) async {
+    await Navigator.push(
+      context,
+      noteRoute(EditorScreen(note: n, initialQuery: search)),
+    );
     await store.flushNow();
     if (n.text.trim().isEmpty && n.deletedAt == null) {
       await store.deleteNoteForever(n);
@@ -567,10 +570,12 @@ class _HomeScreenState extends State<HomeScreen> {
                               ),
                               child: NoteTile(
                                 note: n,
+                                query: query,
                                 selected:
                                     selecting ? selected.contains(n.id) : null,
-                                onTap: () =>
-                                    selecting ? _toggleSelect(n) : open(n),
+                                onTap: () => selecting
+                                    ? _toggleSelect(n)
+                                    : open(n, search: query),
                                 onLongPress: () => _toggleSelect(n),
                               ),
                             ),

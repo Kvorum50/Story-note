@@ -238,8 +238,13 @@ class Store extends ChangeNotifier {
   }
 
   /// Последняя изменённая заметка — для карточки «Продолжить».
+  /// Готовые главы не предлагаются к продолжению.
   Note? get lastEdited {
-    final list = active.where((n) => n.text.trim().isNotEmpty).toList();
+    final list = active
+        .where(
+          (n) => n.text.trim().isNotEmpty && n.status != NoteStatus.done,
+        )
+        .toList();
     if (list.isEmpty) return null;
     list.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
     return list.first;

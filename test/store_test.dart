@@ -136,6 +136,30 @@ void main() {
       expect(saved.text, 'раз два три');
     });
 
+    test('заметка со стадией «Готово» не попадает в «Продолжить»', () async {
+      final done = Note(
+        id: 'done',
+        text: 'Финальная сцена',
+        createdAt: DateTime.now(),
+        status: NoteStatus.done,
+      );
+      final draft = Note(
+        id: 'draft',
+        text: 'Черновик сцены',
+        createdAt: DateTime.now().subtract(const Duration(hours: 1)),
+      );
+      await store.addNote(draft);
+      await store.addNote(done);
+
+      expect(store.lastEdited?.id, 'draft');
+
+      await store.setStatus(draft, NoteStatus.done);
+      expect(store.lastEdited, isNull);
+
+      await store.setStatus(draft, NoteStatus.revise);
+      expect(store.lastEdited?.id, 'draft');
+    });
+
     test('позиция новой главы идёт после существующих', () async {
       final project = Project(
         id: 'p1',
