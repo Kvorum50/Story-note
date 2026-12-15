@@ -10,6 +10,13 @@ beforeSettings { settings ->
     settings.pluginManagement.repositories {
         maven { url = mirror }
     }
+    // Вложенной сборке Flutter нужен плагин org.gradle.kotlin.kotlin-dsl:
+    // он есть только на Gradle Plugin Portal, а не в Maven Central.
+    if (settings.settingsDir.absolutePath.contains('flutter_tools')) {
+        settings.pluginManagement.repositories {
+            gradlePluginPortal()
+        }
+    }
     settings.dependencyResolutionManagement.repositories {
         maven { url = mirror }
     }
