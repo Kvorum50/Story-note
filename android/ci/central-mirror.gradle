@@ -1,0 +1,17 @@
+// Maven Central иногда отвечает 429 (Too Many Requests) на запросы с общих
+// IP-адресов раннеров GitHub Actions. Зеркало Google отдаёт те же артефакты;
+// добавляем его первым репозиторием во всех сборках, включая вложенную
+// сборку Flutter-плагина (packages/flutter_tools/gradle).
+//
+// Подключается в CI как ~/.gradle/init.d/central-mirror.gradle.
+def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+
+beforeSettings { settings ->
+    settings.pluginManagement.repositories {
+        maven { url = mirror }
+        gradlePluginPortal()
+    }
+    settings.dependencyResolutionManagement.repositories {
+        maven { url = mirror }
+    }
+}

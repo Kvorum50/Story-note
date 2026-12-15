@@ -58,6 +58,13 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Зеркало Maven Central
+        # Maven Central периодически отдаёт 429 общим IP-раннерам GitHub.
+        # Init-скрипт ставит зеркало Google первым репозиторием всех сборок.
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cp android/ci/central-mirror.gradle ~/.gradle/init.d/central-mirror.gradle
+
       - name: Сгенерировать Android-хост, если его нет
         run: |
           if [ ! -d android ]; then
