@@ -6,19 +6,28 @@ import 'package:flutter/services.dart';
 
 import '../state/settings.dart';
 import '../state/store.dart';
+import 'text.dart';
 
 const widgetChannel = MethodChannel('com.storynotes/widget');
 
 /// Данные, которые показывает домашний виджет Android.
-Map<String, Object?> widgetPayload() => {
-      'today': store.todayValue,
-      'goal': settings.goalValue,
-      'unit': settings.statUnit.name,
-      'unitLabel': settings.unitGenitive,
-      'streak': store.streak,
-      'total': store.totalValue,
-      'updated': DateTime.now().toIso8601String(),
-    };
+/// [data] и [config] можно подставить в тестах, чтобы не трогать глобальные
+/// синглтоны и общую базу.
+Map<String, Object?> widgetPayload({Store? data, AppSettings? config}) {
+  final s = data ?? store;
+  final c = config ?? settings;
+  return {
+    'today': s.todayValue,
+    'goal': c.goalValue,
+    'unit': c.statUnit.name,
+    'unitLabel': c.unitGenitive,
+    'streak': s.streak,
+    'total': s.totalValue,
+    'note': s.lastEdited?.title ?? '',
+    'day': todayKey(),
+    'updated': DateTime.now().toIso8601String(),
+  };
+}
 
 String widgetPayloadJson() => jsonEncode(widgetPayload());
 

@@ -4,8 +4,9 @@
     android:initialLayout="@layout/storynotes_widget"
     android:minWidth="180dp"
     android:minHeight="110dp"
+    android:previewLayout="@layout/storynotes_widget"
     android:resizeMode="horizontal|vertical"
     android:targetCellWidth="3"
-    android:targetCellHeight="2"
+    android:targetCellHeight="3"
     android:updatePeriodMillis="1800000"
     android:widgetCategory="home_screen" />

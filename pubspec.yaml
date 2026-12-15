@@ -1,7 +1,7 @@
 name: story_notes
 description: Заметки для писателей с ИИ-помощником
 publish_to: 'none'
-version: 2.2.0+5
+version: 2.2.1+6
 
 environment:
   sdk: '>=3.6.0 <4.0.0'

@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="widget_description">StoryNotes: прогресс дня, цель и серия</string>
+    <string name="widget_description">StoryNotes: прогресс дня, цель, серия и продолжение</string>
 </resources>
