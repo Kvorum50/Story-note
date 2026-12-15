@@ -1,6 +1,8 @@
 allprojects {
     repositories {
         google()
+        // Зеркало Maven Central: обходит 429 на общих IP-раннерах GitHub.
+        maven("https://maven-central.storage-download.googleapis.com/maven2/")
         mavenCentral()
     }
 }

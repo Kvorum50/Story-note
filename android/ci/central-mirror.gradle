@@ -9,7 +9,6 @@ def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
 beforeSettings { settings ->
     settings.pluginManagement.repositories {
         maven { url = mirror }
-        gradlePluginPortal()
     }
     settings.dependencyResolutionManagement.repositories {
         maven { url = mirror }
